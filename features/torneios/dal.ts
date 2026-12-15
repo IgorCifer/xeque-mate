@@ -2,7 +2,8 @@ import "server-only";
 import prisma, { type Db } from "@/lib/prisma";
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from "@/lib/errors";
 import type { Actor } from "@/lib/session";
-import { recordTournamentJoined } from "@/features/conquistas/internal";
+import { recordTournamentFinished, recordTournamentJoined } from "@/features/conquistas/internal";
+import { awardTournamentPoints } from "@/features/pontos/internal";
 import type { UnlockedAchievement } from "@/features/conquistas/types";
 import { ResultadoPartida } from "@/app/generated/prisma2/enums";
 import { rankTournament } from "./domain/classificacao";
@@ -334,4 +335,29 @@ export async function removeParticipante(actor: Actor, torneioId: string, partic
   }
 
   await prisma.participante.deleteMany({ where: { id: participanteId } });
+}
+
+export async function finalizeTorneio(actor: Actor, torneioId: string): Promise<UnlockedAchievement[]> {
+  const torneio = await prisma.torneio.findUnique({
+    where: { id: torneioId },
+    select: { criadorId: true },
+  });
+  if (!torneio) throw new NotFoundError("Torneio não encontrado");
+  if (torneio.criadorId !== actor.userId) {
+    throw new ForbiddenError("Somente o criador pode finalizar o torneio");
+  }
+
+  const awards = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.torneio.updateMany({
+      where: { id: torneioId, finalizado: false },
+      data: { finalizado: true },
+    });
+    if (count === 0) throw new ConflictError("Torneio já finalizado");
+    return awardTournamentPoints(torneioId, tx);
+  });
+
+  const desbloqueadas = await Promise.all(
+    awards.map(async ({ userId }) => ({ userId, unlocked: await recordTournamentFinished(userId) })),
+  );
+  return desbloqueadas.find((d) => d.userId === actor.userId)?.unlocked ?? [];
 }

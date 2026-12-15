@@ -43,3 +43,7 @@ export const removeParticipanteSchema = z.object({
   torneioId: z.uuid("ID do torneio inválido"),
   participanteId: z.uuid("Participante não encontrado"),
 });
+
+export const finalizeTorneioSchema = z.object({
+  torneioId: z.uuid("ID do torneio inválido"),
+});

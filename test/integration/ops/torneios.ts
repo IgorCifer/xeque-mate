@@ -1,7 +1,6 @@
 import { POST as createTorneioRoute } from "@/app/api/torneios/route";
-import { PUT as updateTorneioRoute } from "@/app/api/torneios/[id]/route";
 import type { ResultadoPartida } from "@/app/generated/prisma2/client";
-import { acceptConvite, generateRodadas, updateResultado } from "@/features/torneios/dal";
+import { acceptConvite, finalizeTorneio, generateRodadas, updateResultado } from "@/features/torneios/dal";
 import { callRoute } from "../http";
 import { createUser, createUsers, type TestUser } from "../users";
 
@@ -32,13 +31,7 @@ export async function lancarResultado(
 }
 
 export async function finalizar(user: TestUser, torneioId: string) {
-  return callRoute(updateTorneioRoute, {
-    method: "PUT",
-    path: `/api/torneios/${torneioId}`,
-    user,
-    body: { finalizado: true },
-    params: { id: torneioId },
-  });
+  return finalizeTorneio({ userId: user.id }, torneioId);
 }
 
 export async function seedTorneio(jogadores: number) {
