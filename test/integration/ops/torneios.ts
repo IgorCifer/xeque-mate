@@ -1,16 +1,18 @@
-import { POST as createTorneioRoute } from "@/app/api/torneios/route";
 import type { ResultadoPartida } from "@/app/generated/prisma2/client";
-import { acceptConvite, finalizeTorneio, generateRodadas, updateResultado } from "@/features/torneios/dal";
-import { callRoute } from "../http";
+import {
+  acceptConvite,
+  createTorneio,
+  finalizeTorneio,
+  generateRodadas,
+  updateResultado,
+} from "@/features/torneios/dal";
 import { createUser, createUsers, type TestUser } from "../users";
 
 export async function criarTorneio(user: TestUser, nome = "Torneio de teste") {
-  return callRoute(createTorneioRoute, {
-    method: "POST",
-    path: "/api/torneios",
-    user,
-    body: { nome, data: "2099-01-01", modo: "Blitz" },
-  });
+  return createTorneio(
+    { userId: user.id },
+    { nome, data: new Date(2099, 0, 1), modo: "Blitz", descricao: null },
+  );
 }
 
 export async function aceitarConvite(user: TestUser, torneioId: string) {
@@ -36,11 +38,7 @@ export async function finalizar(user: TestUser, torneioId: string) {
 
 export async function seedTorneio(jogadores: number) {
   const criador = await createUser("Criador");
-  const criado = await criarTorneio(criador);
-  if (criado.status !== 201 || typeof criado.json?.id !== "string") {
-    throw new Error(`Falha ao criar torneio: ${criado.status} ${JSON.stringify(criado.json)}`);
-  }
-  const torneioId = criado.json.id;
+  const { id: torneioId } = await criarTorneio(criador);
   const convidados = await createUsers(jogadores - 1, "Convidado");
   for (const convidado of convidados) {
     await aceitarConvite(convidado, torneioId);

@@ -15,11 +15,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { ActionState } from "@/lib/actions";
 import { cn } from "@/lib/utils";
-import { updateTorneioAction } from "../actions";
+import { showAchievement } from "@/components/achievement-toast";
+import { createTorneioAction, updateTorneioAction } from "../actions";
 import { MODOS, imagemDoModo } from "../domain/modos";
-import type { TorneioEdicaoDTO } from "../types";
+import type { ConquistasState, TorneioEdicaoDTO } from "../types";
 
 const campo = "rounded-lg bg-white/90 text-gray-900";
 
@@ -32,17 +32,26 @@ function ErroDoCampo({ id, erros }: { id: string; erros: string[] | undefined })
   );
 }
 
-export function EditarTorneioForm({ torneio, minData }: { torneio: TorneioEdicaoDTO; minData: string }) {
+type TorneioFormProps = {
+  torneio?: TorneioEdicaoDTO;
+  minData: string;
+};
+
+export function TorneioForm({ torneio, minData }: TorneioFormProps) {
   const router = useRouter();
-  const [nome, setNome] = useState(torneio.nome);
-  const [data, setData] = useState(torneio.data);
-  const [modo, setModo] = useState<string>(torneio.modo);
-  const [descricao, setDescricao] = useState(torneio.descricao);
+  const editando = torneio !== undefined;
+  const [nome, setNome] = useState(torneio?.nome ?? "");
+  const [data, setData] = useState(torneio?.data ?? "");
+  const [modo, setModo] = useState<string>(torneio?.modo ?? "");
+  const [descricao, setDescricao] = useState(torneio?.descricao ?? "");
   const [state, formAction, pending] = useActionState(
-    async (prev: ActionState, formData: FormData) => {
-      const result = await updateTorneioAction(prev, formData);
+    async (prev: ConquistasState, formData: FormData) => {
+      const result: ConquistasState = editando
+        ? await updateTorneioAction(prev, formData)
+        : await createTorneioAction(prev, formData);
       if (result?.ok) {
-        toast.success(result.message ?? "Torneio atualizado");
+        result.achievements?.forEach(showAchievement);
+        toast.success(result.message ?? (editando ? "Torneio atualizado" : "Torneio criado"));
         router.push("/torneios");
       } else if (result) {
         const erroGeral = result.error ?? result.fieldErrors?.torneioId?.[0];
@@ -57,18 +66,28 @@ export function EditarTorneioForm({ torneio, minData }: { torneio: TorneioEdicao
   return (
     <section className="w-full max-w-4xl overflow-hidden rounded-2xl border border-white/15 bg-white/10 shadow-xl backdrop-blur-md">
       <div className="flex items-center gap-3 border-b border-white/10 bg-brand-800/80 px-6 py-5">
-        <Image src={imagemDoModo(modo)} alt={modo || "modo"} width={48} height={48} className="size-12" />
+        <Image
+          src={editando ? imagemDoModo(modo) : "/black-king.png"}
+          alt={editando ? modo || "modo" : "Imagem"}
+          width={48}
+          height={48}
+          className="size-12"
+        />
         <div>
-          <h1 className="text-2xl font-semibold">Editar Torneio</h1>
-          <p className="text-sm text-white/80">Atualize os dados do torneio.</p>
+          <h1 className="text-2xl font-semibold">{editando ? "Editar Torneio" : "Criar Novo Torneio"}</h1>
+          <p className="text-sm text-white/80">
+            {editando ? "Atualize os dados do torneio." : "Defina nome, data e modo para começar."}
+          </p>
         </div>
       </div>
 
       <form action={formAction} className="flex flex-col gap-5 p-6">
-        <input type="hidden" name="torneioId" value={torneio.id} />
+        {editando && <input type="hidden" name="torneioId" value={torneio.id} />}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1 sm:col-span-2">
-            <Label htmlFor="nome" className="text-white/80">Nome</Label>
+            <Label htmlFor="nome" className="text-white/80">
+              {editando ? "Nome" : "Nome do Torneio"}
+            </Label>
             <Input
               id="nome"
               name="nome"
@@ -108,7 +127,7 @@ export function EditarTorneioForm({ torneio, minData }: { torneio: TorneioEdicao
                 aria-describedby={erros?.modo ? "modo-error" : undefined}
                 className={cn(campo, "w-full data-[size=default]:h-12")}
               >
-                <SelectValue placeholder="Escolha um modo" />
+                <SelectValue placeholder={editando ? "Escolha um modo" : "Selecione"} />
               </SelectTrigger>
               <SelectContent>
                 {MODOS.map((m) => (
@@ -150,7 +169,7 @@ export function EditarTorneioForm({ torneio, minData }: { torneio: TorneioEdicao
             disabled={pending}
             className="h-auto w-full rounded-lg border border-brand-500 bg-brand-400 px-4 py-3 font-semibold text-white hover:bg-brand-500 sm:w-auto"
           >
-            {pending ? "Salvando..." : "Salvar Alterações"}
+            {editando ? (pending ? "Salvando..." : "Salvar Alterações") : pending ? "Criando..." : "Criar Torneio"}
           </Button>
         </div>
       </form>

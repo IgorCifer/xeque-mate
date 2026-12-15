@@ -7,7 +7,9 @@ import { toActionError, toFieldErrors, type ActionState } from "@/lib/actions";
 import type { UnlockedAchievement } from "@/features/conquistas/types";
 import {
   acceptConvite,
+  createTorneio,
   deleteRodadas,
+  deleteTorneio,
   finalizeTorneio,
   generateRodadas,
   removeParticipante,
@@ -16,7 +18,9 @@ import {
 } from "./dal";
 import {
   acceptConviteSchema,
+  createTorneioSchema,
   deleteRodadasSchema,
+  deleteTorneioSchema,
   finalizeTorneioSchema,
   generateRodadasSchema,
   removeParticipanteSchema,
@@ -145,4 +149,34 @@ export async function finalizeTorneioAction(torneioId: string): Promise<Conquist
   revalidatePath("/profile");
   revalidatePath("/ranking");
   return { ok: true, message: "Torneio finalizado", achievements };
+}
+
+export async function createTorneioAction(
+  _prev: ConquistasState,
+  formData: FormData,
+): Promise<ConquistasState> {
+  const actor = await requireActor();
+  const parsed = createTorneioSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return toFieldErrors(parsed.error);
+  let achievements: UnlockedAchievement[];
+  try {
+    ({ achievements } = await createTorneio(actor, parsed.data));
+  } catch (error) {
+    return toActionError(error);
+  }
+  revalidatePath("/torneios");
+  return { ok: true, message: "Torneio criado", achievements };
+}
+
+export async function deleteTorneioAction(torneioId: string): Promise<ActionState> {
+  const actor = await requireActor();
+  const parsed = deleteTorneioSchema.safeParse({ torneioId });
+  if (!parsed.success) return primeiroErro(parsed.error);
+  try {
+    await deleteTorneio(actor, parsed.data.torneioId);
+  } catch (error) {
+    return toActionError(error);
+  }
+  revalidatePath("/torneios");
+  return { ok: true, message: "Torneio excluído" };
 }

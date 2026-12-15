@@ -1,1 +1,3 @@
+export const LIMITE_TORNEIOS_CRIADOS = 5;
+
 export const LIMITE_TORNEIOS_PARTICIPANDO = 5;

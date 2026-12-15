@@ -8,17 +8,19 @@ import type { UnlockedAchievement } from "@/features/conquistas/types";
 import { ResultadoPartida } from "@/app/generated/prisma2/enums";
 import { rankTournament } from "./domain/classificacao";
 import { formatDataInput } from "./domain/data";
-import { LIMITE_TORNEIOS_PARTICIPANDO } from "./domain/limites";
+import { LIMITE_TORNEIOS_CRIADOS, LIMITE_TORNEIOS_PARTICIPANDO } from "./domain/limites";
 import { normalizarModo } from "./domain/modos";
 import { gerarRodadasSuicas } from "./domain/pareamento";
 import { resultadoChangeDelta, type ParticipanteStats } from "./domain/resultados";
-import type { UpdateTorneioInput } from "./schemas";
+import type { TorneioInput } from "./schemas";
 import type {
   ConviteDTO,
   ParticipanteDTO,
   RodadaDTO,
   TorneioDTO,
   TorneioEdicaoDTO,
+  TorneioResumoDTO,
+  TorneiosDTO,
 } from "./types";
 
 async function torneioAbertoAoConvite(torneioId: string) {
@@ -176,7 +178,7 @@ export async function getTorneioParaEdicao(actor: Actor, torneioId: string): Pro
 export async function updateTorneio(
   actor: Actor,
   torneioId: string,
-  input: UpdateTorneioInput,
+  input: TorneioInput,
 ): Promise<void> {
   await torneioDoCriador(actor, torneioId);
   await prisma.torneio.update({
@@ -360,4 +362,85 @@ export async function finalizeTorneio(actor: Actor, torneioId: string): Promise<
     awards.map(async ({ userId }) => ({ userId, unlocked: await recordTournamentFinished(userId) })),
   );
   return desbloqueadas.find((d) => d.userId === actor.userId)?.unlocked ?? [];
+}
+
+const resumoSelect = {
+  id: true,
+  nome: true,
+  data: true,
+  modo: true,
+  finalizado: true,
+  criadorId: true,
+  _count: { select: { partidas: true } },
+} as const;
+
+function toResumo({ _count, ...torneio }: {
+  id: string;
+  nome: string;
+  data: Date;
+  modo: string;
+  finalizado: boolean;
+  criadorId: string;
+  _count: { partidas: number };
+}): TorneioResumoDTO {
+  return { ...torneio, temConfrontos: _count.partidas > 0 };
+}
+
+export async function listTorneios(actor: Actor): Promise<TorneiosDTO> {
+  const [criados, participacoes] = await Promise.all([
+    prisma.torneio.findMany({
+      where: { criadorId: actor.userId },
+      orderBy: { createdAt: "desc" },
+      select: resumoSelect,
+    }),
+    prisma.participante.findMany({
+      where: { userId: actor.userId },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, torneio: { select: resumoSelect } },
+    }),
+  ]);
+
+  return {
+    criados: criados.map(toResumo),
+    participando: participacoes.map((p) => ({ ...toResumo(p.torneio), participanteId: p.id })),
+  };
+}
+
+export async function createTorneio(
+  actor: Actor,
+  input: TorneioInput,
+): Promise<{ id: string; achievements: UnlockedAchievement[] }> {
+  const userId = actor.userId;
+  const { id } = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "user" WHERE "id" = ${userId} FOR UPDATE`;
+    const emAndamento = await tx.torneio.count({ where: { criadorId: userId, finalizado: false } });
+    if (emAndamento >= LIMITE_TORNEIOS_CRIADOS) {
+      throw new RuleViolationError(`Limite de ${LIMITE_TORNEIOS_CRIADOS} torneios em andamento atingido`);
+    }
+    return tx.torneio.create({
+      data: {
+        nome: input.nome,
+        data: input.data,
+        modo: input.modo,
+        descricao: input.descricao,
+        criadorId: userId,
+        participantes: { create: { userId } },
+      },
+      select: { id: true },
+    });
+  });
+
+  return { id, achievements: await recordTournamentJoined(userId) };
+}
+
+export async function deleteTorneio(actor: Actor, torneioId: string): Promise<void> {
+  const torneio = await prisma.torneio.findUnique({
+    where: { id: torneioId },
+    select: { criadorId: true },
+  });
+  if (!torneio) throw new NotFoundError("Torneio não encontrado");
+  if (torneio.criadorId !== actor.userId) {
+    throw new ForbiddenError("Somente o criador pode excluir o torneio");
+  }
+  await prisma.torneio.deleteMany({ where: { id: torneioId } });
 }

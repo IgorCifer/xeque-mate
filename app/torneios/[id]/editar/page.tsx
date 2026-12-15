@@ -2,7 +2,7 @@ import { requireActor, type Actor } from "@/lib/session";
 import { DomainError } from "@/lib/errors";
 import { getTorneioParaEdicao } from "@/features/torneios/dal";
 import { formatDataInput } from "@/features/torneios/domain/data";
-import { EditarTorneioForm } from "@/features/torneios/components/editar-torneio-form";
+import { TorneioForm } from "@/features/torneios/components/torneio-form";
 import { TorneioIndisponivel } from "@/features/torneios/components/torneio-indisponivel";
 import type { TorneioEdicaoDTO } from "@/features/torneios/types";
 
@@ -31,7 +31,7 @@ export default async function EditarTorneioPage({ params }: EditarTorneioPagePro
   }
   return (
     <main className="flex flex-col items-center px-4 py-6 text-white">
-      <EditarTorneioForm torneio={result.torneio} minData={formatDataInput(new Date())} />
+      <TorneioForm torneio={result.torneio} minData={formatDataInput(new Date())} />
     </main>
   );
 }

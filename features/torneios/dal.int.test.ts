@@ -11,10 +11,13 @@ import {
 } from "@/test/integration/ops/torneios";
 import {
   acceptConvite,
+  createTorneio,
   deleteRodadas,
+  deleteTorneio,
   getConvite,
   getTorneio,
   getTorneioParaEdicao,
+  listTorneios,
   removeParticipante,
   updateTorneio,
 } from "./dal";
@@ -84,8 +87,7 @@ describe("convite", () => {
     const convidado = await createUser("Convidado");
     const torneios: string[] = [];
     for (const criador of criadores) {
-      const criado = await criarTorneio(criador);
-      torneios.push(criado.json?.id as string);
+      torneios.push((await criarTorneio(criador)).id);
     }
 
     for (const torneioId of torneios.slice(0, 5)) {
@@ -106,8 +108,7 @@ describe("convite", () => {
     const convidado = await createUser("Convidado");
     const torneios: string[] = [];
     for (const criador of criadores) {
-      const criado = await criarTorneio(criador);
-      torneios.push(criado.json?.id as string);
+      torneios.push((await criarTorneio(criador)).id);
     }
     await criarTorneio(convidado, "Torneio do convidado");
     for (const torneioId of torneios.slice(0, 5)) {
@@ -584,5 +585,93 @@ describe("finalização", () => {
     const { criador } = await seedTorneio(1);
 
     await expect(finalizar(criador, "5b0f8c9e-2f7e-4c55-9a4f-1b2c3d4e5f60")).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("lista e criação", () => {
+  const dados = { nome: "Torneio novo", data: new Date(2099, 2, 10), modo: "Rapid" as const, descricao: "Na sede" };
+
+  it("cria o torneio com o criador inscrito e devolve as conquistas", async () => {
+    const criador = await createUser("Criador");
+
+    const { id, achievements } = await createTorneio({ userId: criador.id }, dados);
+
+    const torneio = await prisma.torneio.findUniqueOrThrow({
+      where: { id },
+      select: { nome: true, data: true, modo: true, descricao: true, criadorId: true, finalizado: true },
+    });
+    expect(torneio).toEqual({ ...dados, criadorId: criador.id, finalizado: false });
+    expect(await prisma.participante.findMany({ where: { torneioId: id }, select: { userId: true } })).toEqual([
+      { userId: criador.id },
+    ]);
+    const gravadas = await prisma.userAchievement.findMany({
+      where: { userId: criador.id },
+      select: { achievementId: true },
+    });
+    expect(achievements.map((c) => c.id).sort()).toEqual(gravadas.map((g) => g.achievementId).sort());
+  });
+
+  it("limita a 5 torneios criados em andamento", async () => {
+    const criador = await createUser("Criador");
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i += 1) ids.push((await createTorneio({ userId: criador.id }, dados)).id);
+
+    await expect(createTorneio({ userId: criador.id }, dados)).rejects.toThrow(
+      "Limite de 5 torneios em andamento atingido",
+    );
+    expect(await prisma.torneio.count({ where: { criadorId: criador.id } })).toBe(5);
+
+    await prisma.torneio.update({ where: { id: ids[0] }, data: { finalizado: true } });
+    await createTorneio({ userId: criador.id }, dados);
+    expect(await prisma.torneio.count({ where: { criadorId: criador.id } })).toBe(6);
+  });
+
+  it("respeita o limite mesmo com criações simultâneas", async () => {
+    const criador = await createUser("Criador");
+
+    await Promise.allSettled(Array.from({ length: 8 }, () => createTorneio({ userId: criador.id }, dados)));
+
+    expect(await prisma.torneio.count({ where: { criadorId: criador.id } })).toBe(5);
+  });
+
+  it("lista os torneios criados e os de que a pessoa participa, do mais novo para o mais antigo", async () => {
+    const pessoa = await createUser("Pessoa");
+    const primeiro = await createTorneio({ userId: pessoa.id }, { ...dados, nome: "Primeiro" });
+    const segundo = await createTorneio({ userId: pessoa.id }, { ...dados, nome: "Segundo" });
+    const deOutro = await seedTorneio(2);
+    await acceptConvite({ userId: pessoa.id }, deOutro.torneioId);
+    await gerarRodadas(deOutro.criador, deOutro.torneioId);
+    await createTorneio({ userId: deOutro.criador.id }, { ...dados, nome: "Sem a pessoa" });
+
+    const { criados, participando } = await listTorneios({ userId: pessoa.id });
+
+    expect(criados.map((t) => t.nome)).toEqual(["Segundo", "Primeiro"]);
+    expect(criados[0]).toEqual({
+      id: segundo.id,
+      nome: "Segundo",
+      data: dados.data,
+      modo: "Rapid",
+      finalizado: false,
+      criadorId: pessoa.id,
+      temConfrontos: false,
+    });
+    expect(participando.map((t) => t.id)).toEqual([deOutro.torneioId, segundo.id, primeiro.id]);
+    const inscricao = await prisma.participante.findUniqueOrThrow({
+      where: { torneioId_userId: { torneioId: deOutro.torneioId, userId: pessoa.id } },
+    });
+    expect(participando[0]).toMatchObject({ participanteId: inscricao.id, temConfrontos: true });
+  });
+
+  it("só o criador exclui o torneio, inclusive finalizado", async () => {
+    const { criador, convidados, torneioId } = await seedTorneio(2);
+    await prisma.torneio.update({ where: { id: torneioId }, data: { finalizado: true } });
+
+    await expect(deleteTorneio({ userId: convidados[0].id }, torneioId)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await prisma.torneio.count({ where: { id: torneioId } })).toBe(1);
+
+    await deleteTorneio({ userId: criador.id }, torneioId);
+    expect(await prisma.torneio.count({ where: { id: torneioId } })).toBe(0);
+    expect(await prisma.participante.count({ where: { torneioId } })).toBe(0);
+    await expect(deleteTorneio({ userId: criador.id }, torneioId)).rejects.toBeInstanceOf(NotFoundError);
   });
 });
