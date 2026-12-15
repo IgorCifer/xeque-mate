@@ -2,7 +2,6 @@ export type EmailMessage = {
   to: string;
   subject: string;
   text: string;
-  html?: string;
 };
 
 const DEFAULT_FROM = "Xeque-Mate <onboarding@resend.dev>";
@@ -29,7 +28,6 @@ async function deliverEmail(message: EmailMessage): Promise<void> {
       to: [message.to],
       subject: message.subject,
       text: message.text,
-      ...(message.html ? { html: message.html } : {}),
     }),
   });
 

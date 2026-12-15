@@ -1,7 +1,7 @@
 const CANCELLED = "Login com Google cancelado.";
 const NOT_LINKED =
   "Já existe uma conta com este e-mail, ainda sem verificação. Entre com e-mail e senha e confirme o e-mail para usar o Google.";
-const GENERIC = "Não foi possível entrar com o Google. Tente de novo.";
+export const GOOGLE_AUTH_ERROR = "Não foi possível entrar com o Google. Tente de novo.";
 
 const MESSAGES: Record<string, string> = {
   access_denied: CANCELLED,
@@ -11,5 +11,5 @@ const MESSAGES: Record<string, string> = {
 
 export function oauthErrorMessage(code: unknown): string | null {
   if (typeof code !== "string" || !code) return null;
-  return MESSAGES[code] ?? GENERIC;
+  return MESSAGES[code] ?? GOOGLE_AUTH_ERROR;
 }
