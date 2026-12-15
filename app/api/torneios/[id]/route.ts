@@ -3,135 +3,6 @@ import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { awardTournamentPoints } from "@/features/pontos/internal";
 import { recordTournamentFinished } from "@/features/conquistas/internal";
-import { rankTournament } from "@/lib/tournament-ranking";
-import type { ResultadoPartida } from "@/app/generated/prisma2/client";
-
-type PlayerSnapshot = {
-  id: string;
-  user: {
-    id: string;
-    name: string | null;
-    image: string | null;
-  } | null;
-  pontos: number;
-};
-
-type PartidaResumo = {
-  id: string;
-  rodada: number;
-  resultado: ResultadoPartida | null;
-  white: PlayerSnapshot;
-  black: PlayerSnapshot | null;
-};
-
-export async function GET(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await context.params;
-
-    const session = await auth.api.getSession({ headers: req.headers });
-
-    if (!session) {
-      return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-    }
-
-    const torneio = await prisma.torneio.findUnique({
-      where: { id },
-      include: {
-        participantes: {
-          orderBy: { createdAt: "asc" },
-          include: {
-            user: {
-              select: { id: true, name: true, image: true }
-            }
-          }
-        },
-        partidas: {
-          orderBy: [{ rodada: "asc" }, { createdAt: "asc" }],
-          include: {
-            white: {
-              include: {
-                user: {
-                  select: { id: true, name: true, image: true }
-                }
-              }
-            },
-            black: {
-              include: {
-                user: {
-                  select: { id: true, name: true, image: true }
-                }
-              }
-            }
-          }
-        }
-      }
-    });
-
-    if (!torneio) {
-      return NextResponse.json(
-        { error: "Torneio não encontrado" },
-        { status: 404 }
-      );
-    }
-
-    const participantes = torneio.participantes;
-
-    const { partidas, ...torneioSemPartidas } = torneio;
-
-    const rodadasMap = new Map<number, PartidaResumo[]>();
-    partidas.forEach((partida) => {
-      const rodadaInfo = rodadasMap.get(partida.rodada) ?? [];
-      rodadaInfo.push({
-        id: partida.id,
-        rodada: partida.rodada,
-        resultado: partida.resultado,
-        white: {
-          id: partida.white.id,
-          user: partida.white.user,
-          pontos: partida.white.pontos,
-        },
-        black: partida.black
-          ? {
-              id: partida.black.id,
-              user: partida.black.user,
-              pontos: partida.black.pontos,
-            }
-          : null,
-      });
-      rodadasMap.set(partida.rodada, rodadaInfo);
-    });
-
-    const rodadas = Array.from(rodadasMap.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([rodada, matches]) => ({ rodada, partidas: matches }));
-
-    const ranking = rankTournament(
-      participantes.map((p) => ({
-        id: p.id,
-        user: p.user,
-        pontos: Number(p.pontos ?? 0),
-        vitorias: p.vitorias,
-        empates: p.empates,
-        derrotas: p.derrotas,
-        partidas: p.partidas,
-      })),
-      partidas
-    );
-
-    return NextResponse.json({
-      ...torneioSemPartidas,
-      participantes,
-      rodadas,
-      ranking,
-    });
-  } catch (error) {
-    console.error("Erro GET /torneios/[id]:", error);
-    return NextResponse.json({ error: "Erro interno" }, { status: 500 });
-  }
-}
 
 export async function PUT(
   req: Request,
@@ -157,37 +28,15 @@ export async function PUT(
       );
     }
 
-    const body = await req.json();
-
-    const dataUpdate: Record<string, unknown> = {
-      nome: body.nome ?? torneio.nome,
-      data: body.data ? new Date(body.data) : torneio.data,
-      modo: body.modo ?? torneio.modo,
-    };
-
-    if (body.descricao !== undefined) {
-      dataUpdate.descricao = body.descricao ?? null;
-    }
-
-    if (body.finalizado === false && torneio.finalizado) {
-      return NextResponse.json(
-        { error: "Torneio finalizado não pode ser reaberto" },
-        { status: 409 }
-      );
-    }
-
-    if (body.finalizado !== true) {
-      const updated = await prisma.torneio.update({
-        where: { id },
-        data: dataUpdate,
-      });
-      return NextResponse.json(updated);
+    const body = await req.json().catch(() => ({}));
+    if (body?.finalizado !== true) {
+      return NextResponse.json({ error: "Requisição inválida" }, { status: 400 });
     }
 
     const awards = await prisma.$transaction(async (tx) => {
       const { count } = await tx.torneio.updateMany({
         where: { id, finalizado: false },
-        data: { ...dataUpdate, finalizado: true },
+        data: { finalizado: true },
       });
       if (count !== 1) return null;
 

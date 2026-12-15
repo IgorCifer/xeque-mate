@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { requireActor } from "@/lib/session";
-import { toActionError, toFieldErrors } from "@/lib/actions";
+import { toActionError, toFieldErrors, type ActionState } from "@/lib/actions";
 import type { UnlockedAchievement } from "@/features/conquistas/types";
-import { acceptConvite } from "./dal";
-import { acceptConviteSchema } from "./schemas";
+import { acceptConvite, updateTorneio } from "./dal";
+import { acceptConviteSchema, updateTorneioSchema } from "./schemas";
 import type { AcceptConviteState } from "./types";
 
 export async function acceptConviteAction(
@@ -23,4 +23,22 @@ export async function acceptConviteAction(
   }
   revalidatePath("/torneios");
   return { ok: true, message: "Você entrou no torneio!", achievements };
+}
+
+export async function updateTorneioAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const actor = await requireActor();
+  const parsed = updateTorneioSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return toFieldErrors(parsed.error);
+  const { torneioId, ...input } = parsed.data;
+  try {
+    await updateTorneio(actor, torneioId, input);
+  } catch (error) {
+    return toActionError(error);
+  }
+  revalidatePath("/torneios");
+  revalidatePath(`/torneios/${torneioId}`);
+  return { ok: true, message: "Torneio atualizado" };
 }

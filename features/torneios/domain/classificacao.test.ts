@@ -4,7 +4,7 @@ import {
   compareTournamentRanking,
   rankTournament,
   type RankingPartida,
-} from "./tournament-ranking";
+} from "./classificacao";
 
 const jogador = (id: string, pontos: number, vitorias = 0) => ({ id, pontos, vitorias });
 

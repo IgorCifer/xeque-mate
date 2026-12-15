@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
-export function ConviteIndisponivel({ motivo }: { motivo: string }) {
+export function TorneioIndisponivel({ titulo, motivo }: { titulo: string; motivo: string }) {
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-10">
       <div
@@ -17,7 +17,7 @@ export function ConviteIndisponivel({ motivo }: { motivo: string }) {
           </div>
           <div className="flex-1">
             <p className="text-sm font-semibold uppercase tracking-wide text-alert-200/80">Alerta</p>
-            <h1 className="mt-1 text-lg font-semibold">Não foi possível acessar o convite</h1>
+            <h1 className="mt-1 text-lg font-semibold">{titulo}</h1>
             <p className="mt-1 text-sm leading-relaxed text-alert-50">{motivo}</p>
             <Button
               asChild

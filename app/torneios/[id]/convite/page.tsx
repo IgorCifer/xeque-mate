@@ -2,7 +2,7 @@ import { requireActor } from "@/lib/session";
 import { DomainError } from "@/lib/errors";
 import { getConvite } from "@/features/torneios/dal";
 import { ConviteCard } from "@/features/torneios/components/convite-card";
-import { ConviteIndisponivel } from "@/features/torneios/components/convite-indisponivel";
+import { TorneioIndisponivel } from "@/features/torneios/components/torneio-indisponivel";
 import type { ConviteDTO } from "@/features/torneios/types";
 
 type ConvitePageProps = {
@@ -25,6 +25,8 @@ export default async function ConvitePage({ params }: ConvitePageProps) {
   const { id } = await params;
   const result = await loadConvite(id);
 
-  if (!result.ok) return <ConviteIndisponivel motivo={result.motivo} />;
+  if (!result.ok) {
+    return <TorneioIndisponivel titulo="Não foi possível acessar o convite" motivo={result.motivo} />;
+  }
   return <ConviteCard convite={result.convite} />;
 }

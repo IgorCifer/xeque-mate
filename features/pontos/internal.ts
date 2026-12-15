@@ -1,6 +1,6 @@
 import "server-only";
 import { withTransaction, type Db } from "@/lib/prisma";
-import { rankTournament } from "@/lib/tournament-ranking";
+import { rankTournament } from "@/features/torneios/domain/classificacao";
 import { puzzlePrize, tournamentPrize } from "./domain/rules";
 import type { CompletePuzzleResult, PuzzleType, TournamentAward } from "./types";
 
