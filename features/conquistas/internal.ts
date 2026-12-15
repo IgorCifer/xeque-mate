@@ -2,7 +2,7 @@ import "server-only";
 import prisma, { type Db } from "@/lib/prisma";
 import { ResultadoPartida } from "@/app/generated/prisma2/enums";
 import { activityDay, computeStreaks } from "@/lib/activity";
-import { rankTournament } from "@/lib/tournament-ranking";
+import { rankTournament } from "@/features/torneios/domain/classificacao";
 import { achievementsDue, type UserProgress } from "./domain/rules";
 import type { DailyActivityResult, Streaks, UnlockedAchievement } from "./types";
 

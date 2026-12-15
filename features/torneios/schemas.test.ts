@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { acceptConviteSchema } from "./schemas";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acceptConviteSchema, updateTorneioSchema } from "./schemas";
+
+const torneioId = "5b0f8c9e-2f7e-4c55-9a4f-1b2c3d4e5f60";
 
 describe("acceptConviteSchema", () => {
   it("aceita o id de um torneio", () => {
-    const torneioId = "5b0f8c9e-2f7e-4c55-9a4f-1b2c3d4e5f60";
     expect(acceptConviteSchema.parse({ torneioId })).toEqual({ torneioId });
   });
 
@@ -16,5 +17,62 @@ describe("acceptConviteSchema", () => {
     expect(result.success).toBe(false);
     if (result.success) return;
     expect(result.error.issues[0].message).toBe("ID do torneio inválido");
+  });
+});
+
+describe("updateTorneioSchema", () => {
+  const valido = { torneioId, nome: "Torneio de teste", data: "2026-06-20", modo: "Blitz", descricao: "" };
+
+  function erros(entrada: Record<string, unknown>) {
+    const result = updateTorneioSchema.safeParse(entrada);
+    expect(result.success).toBe(false);
+    if (result.success) return {};
+    return Object.fromEntries(result.error.issues.map((issue) => [issue.path[0], issue.message]));
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 5, 15, 14, 0));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("lê a data no fuso do servidor e tira os espaços do nome", () => {
+    expect(updateTorneioSchema.parse({ ...valido, nome: "  Torneio de teste  " })).toEqual({
+      torneioId,
+      nome: "Torneio de teste",
+      data: new Date(2026, 5, 20),
+      modo: "Blitz",
+      descricao: null,
+    });
+  });
+
+  it("guarda a descrição sem os espaços das pontas", () => {
+    expect(updateTorneioSchema.parse({ ...valido, descricao: "  Rodadas às 19h  " }).descricao).toBe(
+      "Rodadas às 19h",
+    );
+  });
+
+  it("aceita a data de hoje", () => {
+    expect(updateTorneioSchema.safeParse({ ...valido, data: "2026-06-15" }).success).toBe(true);
+  });
+
+  it("recusa nome vazio", () => {
+    expect(erros({ ...valido, nome: "   " })).toEqual({ nome: "Informe o nome do torneio" });
+  });
+
+  it("recusa data no passado ou inválida", () => {
+    expect(erros({ ...valido, data: "2026-06-14" })).toEqual({ data: "A data não pode estar no passado" });
+    expect(erros({ ...valido, data: "20/06/2026" })).toEqual({ data: "Informe uma data válida" });
+  });
+
+  it("recusa modo fora da lista", () => {
+    expect(erros({ ...valido, modo: "Clássico" })).toEqual({ modo: "Escolha um modo" });
+  });
+
+  it("recusa id que não é UUID", () => {
+    expect(erros({ ...valido, torneioId: "nao-e-uuid" })).toEqual({ torneioId: "ID do torneio inválido" });
   });
 });
