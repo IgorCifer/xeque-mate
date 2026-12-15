@@ -9,7 +9,9 @@ export type ConviteDTO = {
   data: Date;
 };
 
-export type AcceptConviteState = (ActionResult & { achievements?: UnlockedAchievement[] }) | null;
+export type ConquistasState = (ActionResult & { achievements?: UnlockedAchievement[] }) | null;
+
+export type AcceptConviteState = ConquistasState;
 
 export type ParticipanteDTO = {
   id: string;

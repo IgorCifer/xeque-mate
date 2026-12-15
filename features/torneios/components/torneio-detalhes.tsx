@@ -18,7 +18,7 @@ import type { PartidaDTO, ParticipanteDTO, TorneioDTO } from "../types";
 import { ClassificacaoTable } from "./classificacao-table";
 import { CompartilharConviteDialog } from "./compartilhar-convite-dialog";
 import { ExcluirConfrontosButton } from "./excluir-confrontos-button";
-import { FinalizarTorneioDialog } from "./finalizar-torneio-dialog";
+import { FinalizarTorneioButton } from "./finalizar-torneio-button";
 import { GerarConfrontosDialog } from "./gerar-confrontos-dialog";
 import { RemoverParticipanteButton } from "./remover-participante-button";
 import { ResultadoSelect } from "./resultado-select";
@@ -165,13 +165,11 @@ export function TorneioDetalhes({ torneio, userId }: TorneioDetalhesProps) {
       {isCriador && (
         <section className="flex flex-col gap-3 sm:flex-row">
           <ExcluirConfrontosButton torneioId={torneio.id} disabled={torneio.finalizado || !temConfrontos} />
-          <FinalizarTorneioDialog
+          <FinalizarTorneioButton
             torneioId={torneio.id}
             finalizado={torneio.finalizado}
             temConfrontos={temConfrontos}
-          >
-            <ClassificacaoTable classificacao={torneio.classificacao} />
-          </FinalizarTorneioDialog>
+          />
         </section>
       )}
 

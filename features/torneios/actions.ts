@@ -8,6 +8,7 @@ import type { UnlockedAchievement } from "@/features/conquistas/types";
 import {
   acceptConvite,
   deleteRodadas,
+  finalizeTorneio,
   generateRodadas,
   removeParticipante,
   updateResultado,
@@ -16,12 +17,13 @@ import {
 import {
   acceptConviteSchema,
   deleteRodadasSchema,
+  finalizeTorneioSchema,
   generateRodadasSchema,
   removeParticipanteSchema,
   updateResultadoSchema,
   updateTorneioSchema,
 } from "./schemas";
-import type { AcceptConviteState } from "./types";
+import type { AcceptConviteState, ConquistasState } from "./types";
 
 export async function acceptConviteAction(
   _prev: AcceptConviteState,
@@ -127,4 +129,20 @@ export async function removeParticipanteAction(
   }
   revalidateTorneio(parsed.data.torneioId);
   return { ok: true };
+}
+
+export async function finalizeTorneioAction(torneioId: string): Promise<ConquistasState> {
+  const actor = await requireActor();
+  const parsed = finalizeTorneioSchema.safeParse({ torneioId });
+  if (!parsed.success) return primeiroErro(parsed.error);
+  let achievements: UnlockedAchievement[];
+  try {
+    achievements = await finalizeTorneio(actor, parsed.data.torneioId);
+  } catch (error) {
+    return toActionError(error);
+  }
+  revalidateTorneio(parsed.data.torneioId);
+  revalidatePath("/profile");
+  revalidatePath("/ranking");
+  return { ok: true, message: "Torneio finalizado", achievements };
 }

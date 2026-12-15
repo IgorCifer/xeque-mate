@@ -523,3 +523,66 @@ describe("participantes", () => {
     expect(await prisma.participante.count({ where: { torneioId: outro.torneioId } })).toBe(2);
   });
 });
+
+describe("finalização", () => {
+  it("concede os pontos uma vez só, mesmo com pedidos simultâneos", async () => {
+    const { criador, torneioId } = await seedTorneio(3);
+
+    const respostas = await Promise.allSettled(
+      Array.from({ length: 5 }, () => finalizar(criador, torneioId)),
+    );
+
+    expect(respostas.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await prisma.pointsHistory.count({ where: { referenceId: torneioId } })).toBe(3);
+    const participantes = await prisma.participante.findMany({
+      where: { torneioId },
+      select: { user: { select: { id: true, points: true } } },
+    });
+    for (const { user } of participantes) {
+      const historico = await prisma.pointsHistory.aggregate({
+        where: { userId: user.id },
+        _sum: { points: true },
+      });
+      expect(user.points).toBe(historico._sum.points);
+    }
+  });
+
+  it("não concede pontos quando quem pede não é o criador", async () => {
+    const { convidados, torneioId } = await seedTorneio(2);
+
+    await expect(finalizar(convidados[0], torneioId)).rejects.toBeInstanceOf(ForbiddenError);
+
+    const torneio = await prisma.torneio.findUniqueOrThrow({ where: { id: torneioId } });
+    expect(torneio.finalizado).toBe(false);
+    expect(await prisma.pointsHistory.count({ where: { referenceId: torneioId } })).toBe(0);
+  });
+
+  it("finalizar de novo dá conflito e não concede pontos outra vez", async () => {
+    const { criador, torneioId } = await seedTorneio(2);
+    await finalizar(criador, torneioId);
+
+    await expect(finalizar(criador, torneioId)).rejects.toBeInstanceOf(ConflictError);
+
+    expect(await prisma.pointsHistory.count({ where: { referenceId: torneioId } })).toBe(2);
+  });
+
+  it("devolve as conquistas desbloqueadas de quem finalizou", async () => {
+    const { criador, torneioId } = await seedTorneio(2);
+    const conquistasDoCriador = async () =>
+      (await prisma.userAchievement.findMany({ where: { userId: criador.id }, select: { achievementId: true } })).map(
+        (c) => c.achievementId,
+      );
+    const antes = await conquistasDoCriador();
+
+    const conquistas = await finalizar(criador, torneioId);
+
+    const novas = (await conquistasDoCriador()).filter((id) => !antes.includes(id));
+    expect(conquistas.map((c) => c.id).sort()).toEqual(novas.sort());
+  });
+
+  it("recusa torneio inexistente", async () => {
+    const { criador } = await seedTorneio(1);
+
+    await expect(finalizar(criador, "5b0f8c9e-2f7e-4c55-9a4f-1b2c3d4e5f60")).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
