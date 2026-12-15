@@ -126,3 +126,15 @@ export function solicitarResetSenha(
 export function redefinirSenha(token: string, newPassword: string, ip?: string) {
   return callAuthPost("/reset-password", { body: { token, newPassword }, ip });
 }
+
+export async function iniciarLoginGoogle(errorCallbackURL: string) {
+  const res = await callAuthPost("/sign-in/social", {
+    body: { provider: "google", callbackURL: "/home", errorCallbackURL },
+  });
+  const url = new URL(String(res.json?.url));
+  const cookie = res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+  return { status: res.status, url, state: url.searchParams.get("state") ?? "", cookie };
+}

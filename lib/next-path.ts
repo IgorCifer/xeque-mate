@@ -1,7 +1,7 @@
 export const NEXT_PATH_HEADER = "x-next-path";
 
 const BASE = "http://localhost";
-const AUTH_PAGES = ["/login", "/registrar", "/esqueci-senha", "/redefinir-senha"];
+const AUTH_PAGES = ["/login", "/login/google", "/registrar", "/esqueci-senha", "/redefinir-senha"];
 
 export function safeNextPath(value: unknown): string | null {
   if (typeof value !== "string") return null;

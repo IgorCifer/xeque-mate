@@ -13,6 +13,7 @@ import {
   excluirConta,
   excluirContaHttp,
   extrairUrlDoTexto,
+  iniciarLoginGoogle,
   redefinirSenha,
   solicitarResetSenha,
 } from "./ops/conta";
@@ -289,5 +290,44 @@ describe("rate limit", () => {
 
     const outroIp = await entrarComEmail(jogador.email, jogador.password, "203.0.113.21");
     expect(outroIp.status).toBe(200);
+  });
+});
+
+describe("erros do login com Google", () => {
+  it("no popup, o cancelamento volta para a página que fecha o popup", async () => {
+    const inicio = await iniciarLoginGoogle("/login/google");
+    expect(inicio.status).toBe(200);
+    expect(inicio.url.hostname).toBe("accounts.google.com");
+
+    const cancelado = await chamarAuthGet(
+      `/callback/google?error=access_denied&state=${encodeURIComponent(inicio.state)}`,
+      { cookie: inicio.cookie },
+    );
+    expect(cancelado.status).toBe(302);
+    expect(cancelado.headers.get("location")).toBe("/login/google?error=access_denied");
+  });
+
+  it("sem popup, o cancelamento volta para a tela de origem", async () => {
+    const inicio = await iniciarLoginGoogle("/registrar?next=%2Fprofile");
+    expect(inicio.status).toBe(200);
+    expect(inicio.url.hostname).toBe("accounts.google.com");
+    expect(inicio.state).not.toBe("");
+
+    const cancelado = await chamarAuthGet(
+      `/callback/google?error=access_denied&state=${encodeURIComponent(inicio.state)}`,
+      { cookie: inicio.cookie },
+    );
+    expect(cancelado.status).toBe(302);
+    expect(cancelado.headers.get("location")).toBe("/registrar?next=%2Fprofile&error=access_denied");
+  });
+
+  it("manda para o /login quando o state já foi usado", async () => {
+    const inicio = await iniciarLoginGoogle("/login");
+    const callback = `/callback/google?error=access_denied&state=${encodeURIComponent(inicio.state)}`;
+    await chamarAuthGet(callback, { cookie: inicio.cookie });
+
+    const reuso = await chamarAuthGet(callback, { cookie: inicio.cookie });
+    expect(reuso.status).toBe(302);
+    expect(reuso.headers.get("location")).toBe("/login?error=state_mismatch");
   });
 });

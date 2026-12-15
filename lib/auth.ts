@@ -64,6 +64,9 @@ export const auth = betterAuth({
   advanced: {
     disableOriginCheck: false,
   },
+  onAPIError: {
+    errorURL: "/login",
+  },
   rateLimit: {
     enabled: true,
     storage: "database",

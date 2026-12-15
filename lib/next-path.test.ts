@@ -22,6 +22,7 @@ describe("safeNextPath", () => {
     ["a tela de cadastro", "/registrar"],
     ["a tela de esqueci a senha", "/esqueci-senha"],
     ["a tela de redefinir senha", "/redefinir-senha?token=abc"],
+    ["a volta do popup do Google", "/login/google?error=access_denied"],
   ])("recusa %s", (_caso, value) => {
     expect(safeNextPath(value)).toBeNull();
   });
