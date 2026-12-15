@@ -7,10 +7,23 @@ import prisma from "./prisma";
 
 const PATHS_WITH_PASSWORD = ["/change-email", "/delete-user"];
 
+const googleClientId = process.env.GOOGLE_CLIENT_ID;
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+
+export const isGoogleAuthEnabled = Boolean(googleClientId && googleClientSecret);
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  socialProviders: isGoogleAuthEnabled
+    ? {
+        google: {
+          clientId: googleClientId as string,
+          clientSecret: googleClientSecret as string,
+        },
+      }
+    : undefined,
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,

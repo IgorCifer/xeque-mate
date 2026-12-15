@@ -11,13 +11,20 @@ import { authPagePath } from "@/lib/next-path";
 import { authRequest } from "../auth-request";
 import { loginSchema } from "../schemas";
 import { TextField } from "./fields";
+import { GoogleAuthButton } from "./google-auth-button";
 
 const INVALID_CREDENTIALS = "E-mail ou senha inválidos.";
 const EMAIL_NOT_VERIFIED =
   "E-mail não verificado. Enviamos um novo link de verificação para o seu e-mail.";
 const TOO_MANY_REQUESTS = "Muitas tentativas. Aguarde um minuto e tente novamente.";
 
-export function LoginForm({ next }: { next: string | null }) {
+export function LoginForm({
+  next,
+  googleEnabled = false,
+}: {
+  next: string | null;
+  googleEnabled?: boolean;
+}) {
   const router = useRouter();
   const destination = next ?? "/home";
   const [values, setValues] = useState({ email: "", password: "" });
@@ -87,6 +94,7 @@ export function LoginForm({ next }: { next: string | null }) {
         >
           {pending ? "Entrando..." : "Entrar"}
         </Button>
+        {googleEnabled && <GoogleAuthButton callbackURL={destination} disabled={pending} />}
         <p className="text-center text-xs font-bold text-white">Não possui conta?</p>
         <Button
           asChild
