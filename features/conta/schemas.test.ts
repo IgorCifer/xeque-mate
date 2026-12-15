@@ -40,9 +40,22 @@ describe("registerSchema", () => {
     expect(registerSchema.safeParse(valido).success).toBe(true);
   });
 
-  it("recusa nome curto", () => {
+  it("remove espaços das pontas do nome", () => {
+    expect(registerSchema.parse({ ...valido, name: "  Ana  " }).name).toBe("Ana");
+  });
+
+  it("recusa nome curto ou só com espaços", () => {
     expect(fieldErrors(registerSchema, { ...valido, name: "A" })).toEqual({
       name: ["Digite ao menos 2 letras."],
+    });
+    expect(fieldErrors(registerSchema, { ...valido, name: "   " })).toEqual({
+      name: ["Digite ao menos 2 letras."],
+    });
+  });
+
+  it("recusa nome acima de 50 caracteres", () => {
+    expect(fieldErrors(registerSchema, { ...valido, name: "a".repeat(51) })).toEqual({
+      name: ["O nome deve ter no máximo 50 caracteres."],
     });
   });
 

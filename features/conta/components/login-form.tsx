@@ -8,9 +8,12 @@ import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { toFieldErrors, type ActionState } from "@/lib/actions";
 import { authPagePath } from "@/lib/next-path";
-import { authRequestError } from "../auth-request";
+import { authRequest } from "../auth-request";
 import { loginSchema } from "../schemas";
 import { TextField } from "./fields";
+
+const INVALID_CREDENTIALS = "E-mail ou senha inválidos.";
+const TOO_MANY_REQUESTS = "Muitas tentativas. Aguarde um minuto e tente novamente.";
 
 export function LoginForm({ next }: { next: string | null }) {
   const router = useRouter();
@@ -20,13 +23,14 @@ export function LoginForm({ next }: { next: string | null }) {
     async (_prev: ActionState, formData: FormData): Promise<ActionState> => {
       const parsed = loginSchema.safeParse(Object.fromEntries(formData));
       if (!parsed.success) return toFieldErrors(parsed.error);
-      const error = await authRequestError(
+      const failure = await authRequest(
         () => authClient.signIn.email({ ...parsed.data, callbackURL: destination }),
-        "E-mail ou senha inválidos.",
+        INVALID_CREDENTIALS,
       );
-      if (error) {
-        toast.error("E-mail ou senha inválidos.");
-        return { ok: false, error };
+      if (failure) {
+        const message = failure.status === 429 ? TOO_MANY_REQUESTS : INVALID_CREDENTIALS;
+        toast.error(message);
+        return { ok: false, error: message };
       }
       router.push(destination);
       return { ok: true };

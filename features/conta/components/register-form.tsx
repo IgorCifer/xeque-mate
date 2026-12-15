@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { toFieldErrors, type ActionState } from "@/lib/actions";
 import { authPagePath } from "@/lib/next-path";
-import { authRequestError } from "../auth-request";
+import { authRequest } from "../auth-request";
 import { registerSchema } from "../schemas";
 import { TextField } from "./fields";
 
 const REGISTER_ERROR = "Não foi possível cadastrar. Tente novamente.";
+const TOO_MANY_REQUESTS = "Muitas tentativas. Aguarde um minuto e tente novamente.";
 
 export function RegisterForm({ next }: { next: string | null }) {
   const router = useRouter();
@@ -28,13 +29,14 @@ export function RegisterForm({ next }: { next: string | null }) {
       const parsed = registerSchema.safeParse(Object.fromEntries(formData));
       if (!parsed.success) return toFieldErrors(parsed.error);
       const { name, email, password } = parsed.data;
-      const error = await authRequestError(
+      const failure = await authRequest(
         () => authClient.signUp.email({ name, email, password, callbackURL: destination }),
         REGISTER_ERROR,
       );
-      if (error) {
-        toast.error(REGISTER_ERROR);
-        return { ok: false, error };
+      if (failure) {
+        const message = failure.status === 429 ? TOO_MANY_REQUESTS : REGISTER_ERROR;
+        toast.error(message);
+        return { ok: false, error: message };
       }
       router.push(destination);
       return { ok: true };

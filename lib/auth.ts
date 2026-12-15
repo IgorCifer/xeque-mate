@@ -1,10 +1,9 @@
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
-import prisma from "./prisma";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { userNameSchema } from "@/features/conta/schemas";
+import prisma from "./prisma";
 
-// Ações de conta que exigem a senha atual. Sem envio de e-mail, a senha é a
-// única prova de que quem está com a sessão aberta é o dono da conta.
 const PATHS_WITH_PASSWORD = ["/change-email", "/delete-user"];
 
 export const auth = betterAuth({
@@ -16,13 +15,45 @@ export const auth = betterAuth({
     requireEmailVerification: false,
   },
   user: {
-    // Não há verificação de e-mail, então a troca é imediata.
     changeEmail: { enabled: true, updateEmailWithoutVerification: true },
     deleteUser: { enabled: true },
   },
+  rateLimit: {
+    enabled: true,
+    storage: "database",
+    window: 60,
+    max: 100,
+    customRules: {
+      "/sign-in/email": { window: 60, max: 5 },
+      "/sign-up/email": { window: 60, max: 5 },
+      "/change-password": { window: 60, max: 5 },
+      "/change-email": { window: 60, max: 5 },
+      "/delete-user": { window: 60, max: 5 },
+    },
+  },
   hooks: {
-    // Roda antes da validação do endpoint, com o corpo original da requisição.
     before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/update-user") {
+        throw new APIError("FORBIDDEN", {
+          message: "Atualize o perfil pela tela de configurações.",
+        });
+      }
+
+      if (ctx.path === "/sign-up/email") {
+        const rawName = typeof ctx.body?.name === "string" ? ctx.body.name : "";
+        const parsed = userNameSchema.safeParse(rawName);
+        if (!parsed.success) {
+          throw new APIError("BAD_REQUEST", {
+            message: parsed.error.issues[0]?.message ?? "Nome inválido.",
+          });
+        }
+        return {
+          context: {
+            body: { ...ctx.body, name: parsed.data },
+          },
+        };
+      }
+
       if (!PATHS_WITH_PASSWORD.includes(ctx.path)) return;
 
       const password = ctx.body?.password;
@@ -43,9 +74,6 @@ export const auth = betterAuth({
         throw new APIError("BAD_REQUEST", { message: "Senha incorreta." });
       }
 
-      // Sem verificação, o better-auth responde sucesso sem mudar nada quando o
-      // e-mail já é de outra conta; aqui a recusa fica explícita (o cadastro já
-      // revela se um e-mail existe).
       if (ctx.path === "/change-email") {
         const newEmail = String(ctx.body?.newEmail ?? "").toLowerCase();
         if (newEmail && (await ctx.context.internalAdapter.findUserByEmail(newEmail))) {
