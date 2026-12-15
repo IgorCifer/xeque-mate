@@ -50,6 +50,7 @@ export default defineConfig({
             BETTER_AUTH_SECRET: "integration-tests-secret-0123456789abcdef",
             BETTER_AUTH_URL: "http://localhost:3000",
             NEXT_PUBLIC_AUTH_URL: "http://localhost:3000",
+            RESEND_API_KEY: "",
           },
         },
       },

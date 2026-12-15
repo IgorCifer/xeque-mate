@@ -1,5 +1,5 @@
 import { APIError } from "better-auth/api";
-import { POST as authPost } from "@/app/api/auth/[...all]/route";
+import { GET as authGet, POST as authPost } from "@/app/api/auth/[...all]/route";
 import { auth } from "@/lib/auth";
 import type { TestUser } from "../users";
 
@@ -40,6 +40,34 @@ async function callAuthPost(path: string, { user, body, ip }: AuthRouteOptions =
   };
 }
 
+export async function chamarAuthGet(
+  urlOrPath: string,
+  { cookie, ip }: { cookie?: string; ip?: string } = {},
+): Promise<AuthRouteResult> {
+  const url = urlOrPath.startsWith("http")
+    ? urlOrPath
+    : `http://localhost:3000/api/auth${urlOrPath}`;
+  const headers = new Headers();
+  if (cookie) headers.set("cookie", cookie);
+  if (ip) headers.set("x-forwarded-for", ip);
+  const req = new Request(url, { method: "GET", headers });
+  const res = await authGet(req);
+  const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+  return {
+    ok: res.ok,
+    status: res.status,
+    message: typeof json?.message === "string" ? json.message : null,
+    json,
+    headers: res.headers,
+  };
+}
+
+export function extrairUrlDoTexto(text: string): string {
+  const match = text.match(/https?:\/\/\S+/);
+  if (!match) throw new Error(`Nenhuma URL encontrada no texto: ${text}`);
+  return match[0];
+}
+
 export async function excluirConta(user: TestUser, password?: string) {
   try {
     await auth.api.deleteUser({
@@ -61,6 +89,17 @@ export function excluirContaHttp(user: TestUser, password?: string, ip?: string)
   });
 }
 
+export function alterarEmail(user: TestUser, newEmail: string, password?: string, ip?: string) {
+  return callAuthPost("/change-email", {
+    user,
+    body:
+      password === undefined
+        ? { newEmail, callbackURL: "/userSettings" }
+        : { newEmail, password, callbackURL: "/userSettings" },
+    ip,
+  });
+}
+
 export function atualizarUsuario(user: TestUser, body: Record<string, unknown>, ip?: string) {
   return callAuthPost("/update-user", { user, body, ip });
 }
@@ -74,4 +113,16 @@ export function cadastrarUsuario(
 
 export function entrarComEmail(email: string, password: string, ip?: string) {
   return callAuthPost("/sign-in/email", { body: { email, password }, ip });
+}
+
+export function solicitarResetSenha(
+  email: string,
+  redirectTo = "/redefinir-senha",
+  ip?: string,
+) {
+  return callAuthPost("/request-password-reset", { body: { email, redirectTo }, ip });
+}
+
+export function redefinirSenha(token: string, newPassword: string, ip?: string) {
+  return callAuthPost("/reset-password", { body: { token, newPassword }, ip });
 }
