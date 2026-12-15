@@ -2,7 +2,6 @@
 
 import { useActionState, useState, type ChangeEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
@@ -16,8 +15,8 @@ const REGISTER_ERROR = "Não foi possível cadastrar. Tente novamente.";
 const TOO_MANY_REQUESTS = "Muitas tentativas. Aguarde um minuto e tente novamente.";
 
 export function RegisterForm({ next }: { next: string | null }) {
-  const router = useRouter();
   const destination = next ?? "/home";
+  const [sent, setSent] = useState(false);
   const [values, setValues] = useState({
     name: "",
     email: "",
@@ -38,7 +37,8 @@ export function RegisterForm({ next }: { next: string | null }) {
         toast.error(message);
         return { ok: false, error: message };
       }
-      router.push(destination);
+      setSent(true);
+      toast.success("Cadastro realizado! Verifique seu e-mail para entrar.");
       return { ok: true };
     },
     null,
@@ -47,6 +47,22 @@ export function RegisterForm({ next }: { next: string | null }) {
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     setValues((current) => ({ ...current, [event.target.name]: event.target.value }));
+  }
+
+  if (sent) {
+    return (
+      <div className="space-y-6 text-center text-white">
+        <p className="text-sm">
+          Enviamos um link de verificação para o seu e-mail. Abra o link para ativar sua conta e entrar.
+        </p>
+        <Button
+          asChild
+          className="h-auto w-full rounded-sm border-b-4 border-brand-500 bg-brand-400 p-3 text-xs font-bold text-white transition hover:border-brand-900 hover:bg-brand-600"
+        >
+          <Link href={authPagePath("/login", next)}>Ir para o login</Link>
+        </Button>
+      </div>
+    );
   }
 
   return (

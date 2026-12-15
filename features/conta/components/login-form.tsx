@@ -13,6 +13,8 @@ import { loginSchema } from "../schemas";
 import { TextField } from "./fields";
 
 const INVALID_CREDENTIALS = "E-mail ou senha inválidos.";
+const EMAIL_NOT_VERIFIED =
+  "E-mail não verificado. Enviamos um novo link de verificação para o seu e-mail.";
 const TOO_MANY_REQUESTS = "Muitas tentativas. Aguarde um minuto e tente novamente.";
 
 export function LoginForm({ next }: { next: string | null }) {
@@ -28,7 +30,12 @@ export function LoginForm({ next }: { next: string | null }) {
         INVALID_CREDENTIALS,
       );
       if (failure) {
-        const message = failure.status === 429 ? TOO_MANY_REQUESTS : INVALID_CREDENTIALS;
+        const message =
+          failure.status === 429
+            ? TOO_MANY_REQUESTS
+            : failure.code === "EMAIL_NOT_VERIFIED"
+              ? EMAIL_NOT_VERIFIED
+              : INVALID_CREDENTIALS;
         toast.error(message);
         return { ok: false, error: message };
       }
@@ -67,7 +74,12 @@ export function LoginForm({ next }: { next: string | null }) {
         disabled={pending}
         errors={errors?.password}
       />
-      <div className="mt-12 space-y-4">
+      <div className="text-right">
+        <Link href="/esqueci-senha" className="text-xs font-medium text-white underline underline-offset-4">
+          Esqueci minha senha
+        </Link>
+      </div>
+      <div className="mt-8 space-y-4">
         <Button
           type="submit"
           disabled={pending}

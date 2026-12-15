@@ -20,6 +20,8 @@ describe("safeNextPath", () => {
     ["vazio", ""],
     ["a própria tela de login", "/login?next=/profile"],
     ["a tela de cadastro", "/registrar"],
+    ["a tela de esqueci a senha", "/esqueci-senha"],
+    ["a tela de redefinir senha", "/redefinir-senha?token=abc"],
   ])("recusa %s", (_caso, value) => {
     expect(safeNextPath(value)).toBeNull();
   });

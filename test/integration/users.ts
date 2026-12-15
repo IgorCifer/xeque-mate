@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { auth } from "@/lib/auth";
+import prisma from "@/lib/prisma";
 
 export type TestUser = {
   id: string;
@@ -12,15 +13,22 @@ export type TestUser = {
 export async function createUser(name = "Jogador"): Promise<TestUser> {
   const email = `${randomUUID()}@teste.local`;
   const password = "senha-de-teste-123";
-  const { headers, response } = await auth.api.signUpEmail({
+  const signUp = await auth.api.signUpEmail({
     body: { name, email, password },
+  });
+  await prisma.user.update({
+    where: { id: signUp.user.id },
+    data: { emailVerified: true },
+  });
+  const { headers } = await auth.api.signInEmail({
+    body: { email, password },
     returnHeaders: true,
   });
   const cookie = headers
     .getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
-  return { id: response.user.id, name, email, password, cookie };
+  return { id: signUp.user.id, name, email, password, cookie };
 }
 
 export async function createUsers(count: number, prefix = "Jogador") {

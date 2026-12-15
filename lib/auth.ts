@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { userNameSchema } from "@/features/conta/schemas";
+import { sendEmail } from "./email";
 import prisma from "./prisma";
 
 const PATHS_WITH_PASSWORD = ["/change-email", "/delete-user"];
@@ -12,11 +13,43 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: false,
+    requireEmailVerification: true,
+    revokeSessionsOnPasswordReset: true,
+    onExistingUserSignUp: async ({ user }) => {
+      void sendEmail({
+        to: user.email,
+        subject: "Tentativa de cadastro no Xeque-Mate",
+        text: "Alguém tentou criar uma conta usando o seu e-mail. Se foi você, tente fazer login ou redefinir sua senha. Caso contrário, ignore esta mensagem.",
+      }).catch((error) => {
+        console.error("Erro ao enviar e-mail de aviso:", error);
+      });
+    },
+    sendResetPassword: async ({ user, url }) => {
+      await sendEmail({
+        to: user.email,
+        subject: "Redefinição de senha - Xeque-Mate",
+        text: `Clique no link abaixo para redefinir sua senha no Xeque-Mate:\n\n${url}`,
+      });
+    },
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    sendOnSignIn: true,
+    autoSignInAfterVerification: true,
+    sendVerificationEmail: async ({ user, url }) => {
+      await sendEmail({
+        to: user.email,
+        subject: "Verifique seu e-mail - Xeque-Mate",
+        text: `Clique no link abaixo para confirmar seu e-mail no Xeque-Mate:\n\n${url}`,
+      });
+    },
   },
   user: {
-    changeEmail: { enabled: true, updateEmailWithoutVerification: true },
+    changeEmail: { enabled: true },
     deleteUser: { enabled: true },
+  },
+  advanced: {
+    disableOriginCheck: false,
   },
   rateLimit: {
     enabled: true,
@@ -29,6 +62,7 @@ export const auth = betterAuth({
       "/change-password": { window: 60, max: 5 },
       "/change-email": { window: 60, max: 5 },
       "/delete-user": { window: 60, max: 5 },
+      "/request-password-reset": { window: 60, max: 3 },
     },
   },
   hooks: {
@@ -75,7 +109,7 @@ export const auth = betterAuth({
       }
 
       if (ctx.path === "/change-email") {
-        const newEmail = String(ctx.body?.newEmail ?? "").toLowerCase();
+        const newEmail = String(ctx.body?.newEmail ?? "").trim().toLowerCase();
         if (newEmail && (await ctx.context.internalAdapter.findUserByEmail(newEmail))) {
           throw new APIError("BAD_REQUEST", { message: "Este e-mail já está em uso." });
         }

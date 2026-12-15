@@ -3,8 +3,10 @@ import { z } from "zod";
 import {
   changeEmailSchema,
   changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
 } from "./schemas";
 
 function fieldErrors(schema: z.ZodType, input: unknown) {
@@ -109,6 +111,38 @@ describe("changeEmailSchema", () => {
     ).toEqual({
       confirmEmail: ["Os e-mails não coincidem."],
       password: ["Digite sua senha."],
+    });
+  });
+});
+
+describe("forgotPasswordSchema", () => {
+  it("aceita e-mail válido e recusa inválido", () => {
+    expect(forgotPasswordSchema.safeParse({ email: "ana@teste.com" }).success).toBe(true);
+    expect(fieldErrors(forgotPasswordSchema, { email: "invalido" })).toEqual({
+      email: ["Digite um e-mail válido."],
+    });
+  });
+});
+
+describe("resetPasswordSchema", () => {
+  it("aceita quando as novas senhas coincidem", () => {
+    expect(
+      resetPasswordSchema.safeParse({
+        newPassword: "nova-senha-123",
+        confirmPassword: "nova-senha-123",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("recusa confirmação diferente e senha curta", () => {
+    expect(
+      fieldErrors(resetPasswordSchema, {
+        newPassword: "123",
+        confirmPassword: "outra-senha-123",
+      }),
+    ).toEqual({
+      newPassword: ["A nova senha deve ter pelo menos 8 caracteres."],
+      confirmPassword: ["As senhas não coincidem."],
     });
   });
 });

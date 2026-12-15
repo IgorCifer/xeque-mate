@@ -1,16 +1,34 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { APIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
+import { emailService, type EmailMessage } from "@/lib/email";
 import prisma from "@/lib/prisma";
 import { createUser } from "./users";
 import {
+  alterarEmail,
   atualizarUsuario,
   cadastrarUsuario,
+  chamarAuthGet,
   entrarComEmail,
   excluirConta,
   excluirContaHttp,
+  extrairUrlDoTexto,
+  redefinirSenha,
+  solicitarResetSenha,
 } from "./ops/conta";
 import { seedTorneio } from "./ops/torneios";
+
+function capturarEmails() {
+  const enviados: EmailMessage[] = [];
+  vi.spyOn(emailService, "send").mockImplementation(async (message) => {
+    enviados.push(message);
+  });
+  return enviados;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("exclusão de conta", () => {
   it("exige a senha correta", async () => {
@@ -32,6 +50,145 @@ describe("exclusão de conta", () => {
   });
 });
 
+describe("verificação de e-mail", () => {
+  it("bloqueia login antes da verificação e libera após abrir o link enviado", async () => {
+    const enviados = capturarEmails();
+
+    const cadastro = await cadastrarUsuario({
+      name: "Ana",
+      email: "ana@teste.local",
+      password: "senha-de-teste-123",
+    });
+    expect(cadastro.ok).toBe(true);
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]?.to).toBe("ana@teste.local");
+
+    const antes = await prisma.user.findUnique({ where: { email: "ana@teste.local" } });
+    expect(antes?.emailVerified).toBe(false);
+
+    const loginBloqueado = await entrarComEmail("ana@teste.local", "senha-de-teste-123");
+    expect(loginBloqueado.status).toBe(403);
+    expect(loginBloqueado.json?.code).toBe("EMAIL_NOT_VERIFIED");
+
+    const verifyUrl = extrairUrlDoTexto(enviados[0]!.text);
+    const verificacao = await chamarAuthGet(verifyUrl);
+    expect(verificacao.status).toBeGreaterThanOrEqual(200);
+    expect(verificacao.status).toBeLessThan(400);
+
+    const depois = await prisma.user.findUnique({ where: { email: "ana@teste.local" } });
+    expect(depois?.emailVerified).toBe(true);
+
+    const loginLiberado = await entrarComEmail("ana@teste.local", "senha-de-teste-123");
+    expect(loginLiberado.status).toBe(200);
+  });
+});
+
+describe("troca de e-mail", () => {
+  it("exige a senha atual", async () => {
+    const jogador = await createUser();
+
+    const semSenha = await alterarEmail(jogador, "novo@teste.local");
+    expect(semSenha.ok).toBe(false);
+    expect(semSenha.status).toBe(400);
+
+    const senhaErrada = await alterarEmail(jogador, "novo@teste.local", "senha-errada");
+    expect(senhaErrada.ok).toBe(false);
+    expect(senhaErrada.status).toBe(400);
+
+    const user = await prisma.user.findUnique({ where: { id: jogador.id } });
+    expect(user?.email).toBe(jogador.email);
+  });
+
+  it("recusa e-mail já em uso por outra conta", async () => {
+    const jogador = await createUser();
+    const outro = await createUser();
+
+    const duplicado = await alterarEmail(jogador, outro.email.toUpperCase(), jogador.password);
+    expect(duplicado.ok).toBe(false);
+    expect(duplicado.status).toBe(400);
+
+    const user = await prisma.user.findUnique({ where: { id: jogador.id } });
+    expect(user?.email).toBe(jogador.email);
+  });
+
+  it("envia link de confirmação para o novo e-mail e só atualiza após verificar", async () => {
+    const jogador = await createUser();
+    const enviados = capturarEmails();
+
+    const resultado = await alterarEmail(jogador, "novo@teste.local", jogador.password);
+    expect(resultado.ok).toBe(true);
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]?.to).toBe("novo@teste.local");
+
+    const antes = await prisma.user.findUnique({ where: { id: jogador.id } });
+    expect(antes?.email).toBe(jogador.email);
+
+    const verifyUrl = extrairUrlDoTexto(enviados[0]!.text);
+    const confirmacao = await chamarAuthGet(verifyUrl, { cookie: jogador.cookie });
+    expect(confirmacao.status).toBeGreaterThanOrEqual(200);
+    expect(confirmacao.status).toBeLessThan(400);
+
+    const depois = await prisma.user.findUnique({ where: { id: jogador.id } });
+    expect(depois?.email).toBe("novo@teste.local");
+  });
+});
+
+describe("reset de senha", () => {
+  it("redefine a senha com token de uso único e revoga sessões antigas", async () => {
+    const jogador = await createUser();
+    const enviados = capturarEmails();
+
+    const pedido = await solicitarResetSenha(jogador.email);
+    expect(pedido.status).toBe(200);
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]?.to).toBe(jogador.email);
+
+    const tokens = await prisma.verification.findMany({
+      where: { identifier: { startsWith: "reset-password:" } },
+    });
+    expect(tokens).toHaveLength(1);
+
+    const resetLink = new URL(extrairUrlDoTexto(enviados[0]!.text));
+    const token = resetLink.pathname.split("/").pop() ?? "";
+    expect(token.length).toBeGreaterThan(0);
+
+    const novaSenha = "nova-senha-segura-456";
+    const redefinicao = await redefinirSenha(token, novaSenha);
+    expect(redefinicao.status).toBe(200);
+
+    const tokensRestantes = await prisma.verification.findMany({
+      where: { identifier: { startsWith: "reset-password:" } },
+    });
+    expect(tokensRestantes).toHaveLength(0);
+
+    const sessaoAntiga = await chamarAuthGet("/get-session", { cookie: jogador.cookie });
+    expect(sessaoAntiga.json).toBeNull();
+
+    const reuso = await redefinirSenha(token, "outra-senha-789");
+    expect(reuso.ok).toBe(false);
+
+    expect((await entrarComEmail(jogador.email, jogador.password)).status).toBe(401);
+    expect((await entrarComEmail(jogador.email, novaSenha)).status).toBe(200);
+  });
+
+  it("responde sucesso para e-mail inexistente sem enviar e-mail", async () => {
+    const enviados = capturarEmails();
+
+    const pedido = await solicitarResetSenha("nao-existe@teste.local");
+    expect(pedido.status).toBe(200);
+    expect(enviados).toHaveLength(0);
+  });
+
+  it("recusa redirectTo apontando para domínio externo", async () => {
+    const jogador = await createUser();
+    const enviados = capturarEmails();
+
+    const pedido = await solicitarResetSenha(jogador.email, "https://google.com");
+    expect(pedido.status).toBe(403);
+    expect(enviados).toHaveLength(0);
+  });
+});
+
 describe("validação de nome no cadastro", () => {
   it("recusa nome vazio, só espaços, curto ou acima do limite", async () => {
     const nomesInvalidos = ["", "   ", "A", "a".repeat(51)];
@@ -50,6 +207,8 @@ describe("validação de nome no cadastro", () => {
   });
 
   it("remove espaços das pontas ao cadastrar", async () => {
+    capturarEmails();
+
     const res = await cadastrarUsuario({
       name: "  Ana Souza  ",
       email: "ana@teste.local",

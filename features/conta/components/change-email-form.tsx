@@ -21,7 +21,11 @@ export function ChangeEmailForm() {
         () =>
           authClient.$fetch("/change-email", {
             method: "POST",
-            body: { newEmail: parsed.data.newEmail, password: parsed.data.password },
+            body: {
+              newEmail: parsed.data.newEmail,
+              password: parsed.data.password,
+              callbackURL: "/userSettings",
+            },
           }),
         "Erro ao alterar e-mail.",
       );
@@ -29,7 +33,7 @@ export function ChangeEmailForm() {
         toast.error(error);
         return { ok: false, error };
       }
-      toast.success("E-mail atualizado com sucesso!");
+      toast.success("Enviamos um link de confirmação para o novo e-mail.");
       router.push("/userSettings");
       return { ok: true };
     },

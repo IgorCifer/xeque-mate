@@ -44,3 +44,17 @@ export const changeEmailSchema = z
     message: "Os e-mails não coincidem.",
     path: ["confirmEmail"],
   });
+
+export const forgotPasswordSchema = z.object({
+  email: z.email("Digite um e-mail válido."),
+});
+
+export const resetPasswordSchema = z
+  .object({
+    newPassword: z.string().min(8, "A nova senha deve ter pelo menos 8 caracteres."),
+    confirmPassword: z.string().min(8, "Confirme a nova senha."),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "As senhas não coincidem.",
+    path: ["confirmPassword"],
+  });
