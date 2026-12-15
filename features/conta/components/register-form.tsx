@@ -10,11 +10,18 @@ import { authPagePath } from "@/lib/next-path";
 import { authRequest } from "../auth-request";
 import { registerSchema } from "../schemas";
 import { TextField } from "./fields";
+import { GoogleAuthButton } from "./google-auth-button";
 
 const REGISTER_ERROR = "Não foi possível cadastrar. Tente novamente.";
 const TOO_MANY_REQUESTS = "Muitas tentativas. Aguarde um minuto e tente novamente.";
 
-export function RegisterForm({ next }: { next: string | null }) {
+export function RegisterForm({
+  next,
+  googleEnabled = false,
+}: {
+  next: string | null;
+  googleEnabled?: boolean;
+}) {
   const destination = next ?? "/home";
   const [sent, setSent] = useState(false);
   const [values, setValues] = useState({
@@ -118,6 +125,7 @@ export function RegisterForm({ next }: { next: string | null }) {
         >
           {pending ? "Cadastrando..." : "Cadastrar"}
         </Button>
+        {googleEnabled && <GoogleAuthButton callbackURL={destination} disabled={pending} />}
         <p className="text-center text-xs font-bold text-white">Já possui uma conta?</p>
         <Button
           asChild

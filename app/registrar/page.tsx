@@ -1,3 +1,4 @@
+import { isGoogleAuthEnabled } from "@/lib/auth";
 import { safeNextPath } from "@/lib/next-path";
 import { redirectIfAuthenticated } from "@/lib/session";
 import { AuthScreen } from "@/features/conta/components/auth-screen";
@@ -12,7 +13,7 @@ export default async function RegisterPage(props: {
 
   return (
     <AuthScreen title="Cadastro de Usuário">
-      <RegisterForm next={nextPath} />
+      <RegisterForm next={nextPath} googleEnabled={isGoogleAuthEnabled} />
     </AuthScreen>
   );
 }
