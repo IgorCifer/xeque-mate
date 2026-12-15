@@ -10,7 +10,7 @@ import { rankTournament } from "./domain/classificacao";
 import { formatDataInput } from "./domain/data";
 import { LIMITE_TORNEIOS_CRIADOS, LIMITE_TORNEIOS_PARTICIPANDO } from "./domain/limites";
 import { normalizarModo } from "./domain/modos";
-import { gerarRodadasSuicas } from "./domain/pareamento";
+import { parearProximaRodada } from "./domain/pareamento";
 import type { TorneioInput } from "./schemas";
 import type {
   ConviteDTO,
@@ -181,7 +181,7 @@ async function travarTorneio(tx: Db, torneioId: string) {
   await tx.$queryRaw`SELECT 1 FROM "torneio" WHERE "id" = ${torneioId} FOR UPDATE`;
 }
 
-export async function generateRodadas(actor: Actor, torneioId: string, rodadas: number): Promise<number[]> {
+export async function generateRodada(actor: Actor, torneioId: string): Promise<number> {
   return prisma.$transaction(async (tx) => {
     await travarTorneio(tx, torneioId);
     const torneio = await tx.torneio.findUnique({
@@ -204,12 +204,18 @@ export async function generateRodadas(actor: Actor, torneioId: string, rodadas: 
       throw new RuleViolationError("É necessário ao menos 2 participantes");
     }
 
-    const jogadores = rankTournament(torneio.participantes, torneio.partidas).map((p) => ({
-      id: p.id,
-      pontos: p.pontos,
-    }));
-    const geradas = gerarRodadasSuicas(jogadores, torneio.partidas, rodadas);
-    if (!geradas.length) throw new RuleViolationError("Não foi possível gerar novos confrontos");
+    const pendente = torneio.partidas.find((partida) => !partida.resultado);
+    if (pendente) {
+      throw new RuleViolationError(
+        `Lance todos os resultados da rodada ${pendente.rodada} antes de gerar a próxima`,
+      );
+    }
+
+    const classificacao = rankTournament(torneio.participantes, torneio.partidas).map((p) => p.id);
+    const geradas = parearProximaRodada(classificacao, torneio.partidas);
+    if (!geradas) {
+      throw new RuleViolationError("Não há mais confrontos possíveis sem repetir adversário ou bye");
+    }
 
     await tx.partida.createMany({
       data: geradas.map((partida) => ({
@@ -221,7 +227,7 @@ export async function generateRodadas(actor: Actor, torneioId: string, rodadas: 
       })),
     });
 
-    return [...new Set(geradas.map((partida) => partida.rodada))];
+    return geradas[0].rodada;
   });
 }
 

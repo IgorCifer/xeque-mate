@@ -1,13 +1,3 @@
-import { Swiss } from "tournament-pairings";
-import type { Player } from "tournament-pairings/interfaces";
-
-export const MAX_RODADAS_POR_VEZ = 10;
-
-export type JogadorSuico = {
-  id: string;
-  pontos: number;
-};
-
 export type PartidaExistente = {
   rodada: number;
   whiteId: string;
@@ -20,14 +10,7 @@ export type PartidaGerada = {
   blackId: string | null;
 };
 
-type EstadoJogador = {
-  id: string;
-  score: number;
-  avoid: Set<string>;
-  receivedBye: boolean;
-};
-
-export function embaralhar<T>(itens: T[], aleatorio: () => number = Math.random): T[] {
+export function embaralhar<T>(itens: readonly T[], aleatorio: () => number = Math.random): T[] {
   const copia = [...itens];
   for (let i = copia.length - 1; i > 0; i -= 1) {
     const j = Math.floor(aleatorio() * (i + 1));
@@ -36,76 +19,64 @@ export function embaralhar<T>(itens: T[], aleatorio: () => number = Math.random)
   return copia;
 }
 
-function paraSuico(estados: Map<string, EstadoJogador>): Player[] {
-  return Array.from(estados.values()).map((estado) => ({
-    id: estado.id,
-    score: estado.score,
-    avoid: Array.from(estado.avoid),
-    receivedBye: estado.receivedBye,
-  }));
+function chave(a: string, b: string) {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
-function parear(jogadores: Player[], rodada: number) {
-  try {
-    return Swiss(jogadores, rodada);
-  } catch {
-    return [];
+function parear(lista: readonly string[], jaJogaram: Set<string>): [string, string][] | null {
+  if (lista.length === 0) return [];
+  const [primeiro, ...resto] = lista;
+  for (let i = 0; i < resto.length; i += 1) {
+    const adversario = resto[i];
+    if (jaJogaram.has(chave(primeiro, adversario))) continue;
+    const demais = parear([...resto.slice(0, i), ...resto.slice(i + 1)], jaJogaram);
+    if (demais) return [[primeiro, adversario], ...demais];
   }
+  return null;
 }
 
-function idDoJogador(jogador: unknown): string | null {
-  return typeof jogador === "string" || typeof jogador === "number" ? String(jogador) : null;
-}
-
-export function gerarRodadasSuicas(
-  jogadores: readonly JogadorSuico[],
+export function parearProximaRodada(
+  classificacao: readonly string[],
   partidas: readonly PartidaExistente[],
-  quantidade: number,
   aleatorio: () => number = Math.random,
-): PartidaGerada[] {
-  const estados = new Map<string, EstadoJogador>(
-    jogadores.map((j) => [j.id, { id: j.id, score: j.pontos, avoid: new Set(), receivedBye: false }]),
-  );
+): PartidaGerada[] | null {
+  const rodada = partidas.reduce((max, partida) => Math.max(max, partida.rodada), 0) + 1;
+  const ordem = rodada === 1 ? embaralhar(classificacao, aleatorio) : [...classificacao];
 
+  const jaJogaram = new Set<string>();
+  const tiveramBye = new Set<string>();
+  const brancas = new Map<string, number>();
   for (const partida of partidas) {
-    const white = estados.get(partida.whiteId);
-    if (partida.blackId) {
-      const black = estados.get(partida.blackId);
-      white?.avoid.add(partida.blackId);
-      black?.avoid.add(partida.whiteId);
-    } else if (white) {
-      white.receivedBye = true;
+    if (!partida.blackId) {
+      tiveramBye.add(partida.whiteId);
+      continue;
     }
+    jaJogaram.add(chave(partida.whiteId, partida.blackId));
+    brancas.set(partida.whiteId, (brancas.get(partida.whiteId) ?? 0) + 1);
   }
 
-  const rodadaAtual = partidas.reduce((max, partida) => Math.max(max, partida.rodada), 0);
-  const total = Math.min(Math.floor(quantidade), MAX_RODADAS_POR_VEZ);
-  const geradas: PartidaGerada[] = [];
+  const comCores = (pares: [string, string][]): PartidaGerada[] =>
+    pares.map(([melhor, pior]) => {
+      const pretasPrimeiro = (brancas.get(melhor) ?? 0) > (brancas.get(pior) ?? 0);
+      return pretasPrimeiro
+        ? { rodada, whiteId: pior, blackId: melhor }
+        : { rodada, whiteId: melhor, blackId: pior };
+    });
 
-  for (let rodada = rodadaAtual + 1; rodada <= rodadaAtual + total; rodada += 1) {
-    const jogadoresSuicos = paraSuico(estados);
-    const confrontos = parear(rodada === 1 ? embaralhar(jogadoresSuicos, aleatorio) : jogadoresSuicos, rodada);
-    if (!confrontos.length) break;
+  if (ordem.length < 2) return null;
 
-    for (const confronto of confrontos) {
-      const whiteId = idDoJogador(confronto.player1);
-      const blackId = idDoJogador(confronto.player2);
-      if (!whiteId) throw new Error(`Parâmetros inválidos para o pareamento da rodada ${rodada}`);
-      geradas.push({ rodada, whiteId, blackId });
-
-      const white = estados.get(whiteId);
-      if (!white) continue;
-      if (blackId) {
-        const black = estados.get(blackId);
-        if (!black) continue;
-        white.avoid.add(blackId);
-        black.avoid.add(whiteId);
-      } else {
-        white.receivedBye = true;
-        white.score += 1;
-      }
-    }
+  if (ordem.length % 2 === 0) {
+    const pares = parear(ordem, jaJogaram);
+    return pares ? comCores(pares) : null;
   }
 
-  return geradas;
+  for (const candidato of [...ordem].reverse()) {
+    if (tiveramBye.has(candidato)) continue;
+    const pares = parear(
+      ordem.filter((id) => id !== candidato),
+      jaJogaram,
+    );
+    if (pares) return [...comCores(pares), { rodada, whiteId: candidato, blackId: null }];
+  }
+  return null;
 }

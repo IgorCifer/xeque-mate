@@ -29,11 +29,8 @@ export const deleteTorneioSchema = z.object({
   torneioId: z.uuid("ID do torneio inválido"),
 });
 
-export const generateRodadasSchema = z.object({
+export const generateRodadaSchema = z.object({
   torneioId: z.uuid("ID do torneio inválido"),
-  rodadas: z.coerce
-    .number("Número de rodadas inválido")
-    .refine((rodadas) => Number.isFinite(rodadas) && rodadas >= 1, "Número de rodadas inválido"),
 });
 
 export const deleteRodadasSchema = z.object({

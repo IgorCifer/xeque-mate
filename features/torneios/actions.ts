@@ -11,7 +11,7 @@ import {
   deleteRodadas,
   deleteTorneio,
   finalizeTorneio,
-  generateRodadas,
+  generateRodada,
   removeParticipante,
   updateResultado,
   updateTorneio,
@@ -22,7 +22,7 @@ import {
   deleteRodadasSchema,
   deleteTorneioSchema,
   finalizeTorneioSchema,
-  generateRodadasSchema,
+  generateRodadaSchema,
   removeParticipanteSchema,
   updateResultadoSchema,
   updateTorneioSchema,
@@ -73,20 +73,18 @@ function primeiroErro(error: z.ZodError) {
   return { ok: false as const, error: error.issues[0]?.message };
 }
 
-export async function generateRodadasAction(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
+export async function generateRodadaAction(torneioId: string): Promise<ActionState> {
   const actor = await requireActor();
-  const parsed = generateRodadasSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return toFieldErrors(parsed.error);
+  const parsed = generateRodadaSchema.safeParse({ torneioId });
+  if (!parsed.success) return primeiroErro(parsed.error);
+  let rodada: number;
   try {
-    await generateRodadas(actor, parsed.data.torneioId, parsed.data.rodadas);
+    rodada = await generateRodada(actor, parsed.data.torneioId);
   } catch (error) {
     return toActionError(error);
   }
   revalidateTorneio(parsed.data.torneioId);
-  return { ok: true, message: "Confrontos gerados com sucesso" };
+  return { ok: true, message: `Rodada ${rodada} gerada` };
 }
 
 export async function deleteRodadasAction(torneioId: string): Promise<ActionState> {

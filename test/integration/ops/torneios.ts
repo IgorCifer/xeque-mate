@@ -3,7 +3,7 @@ import {
   acceptConvite,
   createTorneio,
   finalizeTorneio,
-  generateRodadas,
+  generateRodada,
   updateResultado,
 } from "@/features/torneios/dal";
 import { createUser, createUsers, type TestUser } from "../users";
@@ -19,8 +19,8 @@ export async function aceitarConvite(user: TestUser, torneioId: string) {
   return acceptConvite({ userId: user.id }, torneioId);
 }
 
-export async function gerarRodadas(user: TestUser, torneioId: string, rounds = 1) {
-  return generateRodadas({ userId: user.id }, torneioId, rounds);
+export async function gerarRodada(user: TestUser, torneioId: string) {
+  return generateRodada({ userId: user.id }, torneioId);
 }
 
 export async function lancarResultado(

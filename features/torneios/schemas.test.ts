@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   acceptConviteSchema,
-  generateRodadasSchema,
+  generateRodadaSchema,
   removeParticipanteSchema,
   updateResultadoSchema,
   updateTorneioSchema,
@@ -83,16 +83,12 @@ describe("updateTorneioSchema", () => {
   });
 });
 
-describe("generateRodadasSchema", () => {
-  it("lê o número de rodadas do formulário", () => {
-    expect(generateRodadasSchema.parse({ torneioId, rodadas: "3" })).toEqual({ torneioId, rodadas: 3 });
-  });
-
-  it.each([["zero", "0"], ["negativo", "-1"], ["texto", "abc"], ["vazio", ""]])("recusa %s", (_caso, rodadas) => {
-    const result = generateRodadasSchema.safeParse({ torneioId, rodadas });
+describe("generateRodadaSchema", () => {
+  it("recusa id de torneio que não é UUID", () => {
+    const result = generateRodadaSchema.safeParse({ torneioId: "x" });
     expect(result.success).toBe(false);
     if (result.success) return;
-    expect(result.error.issues[0].message).toBe("Número de rodadas inválido");
+    expect(result.error.issues[0].message).toBe("ID do torneio inválido");
   });
 });
 
