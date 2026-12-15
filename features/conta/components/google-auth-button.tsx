@@ -5,15 +5,13 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
-import { oauthErrorMessage } from "../domain/oauth-error";
+import { GOOGLE_AUTH_ERROR, oauthErrorMessage } from "../domain/oauth-error";
 import {
   GOOGLE_AUTH_CHANNEL,
   GOOGLE_POPUP_NAME,
   GOOGLE_POPUP_PATH,
   type GoogleAuthResult,
 } from "../google-popup";
-
-const GOOGLE_ERROR = "Não foi possível entrar com o Google. Tente de novo.";
 
 function GoogleIcon() {
   return (
@@ -50,7 +48,7 @@ function openPopup() {
   );
 }
 
-export function GoogleAuthButton({
+function GoogleAuthButton({
   callbackURL,
   errorCallbackURL,
   disabled,
@@ -83,7 +81,7 @@ export function GoogleAuthButton({
         return;
       }
       setLoading(false);
-      if (error !== "access_denied") toast.error(oauthErrorMessage(error) ?? GOOGLE_ERROR);
+      if (error !== "access_denied") toast.error(oauthErrorMessage(error) ?? GOOGLE_AUTH_ERROR);
     };
     const timer = window.setInterval(() => {
       if (popupRef.current?.closed) {
@@ -105,7 +103,7 @@ export function GoogleAuthButton({
     });
     if (error) {
       setLoading(false);
-      toast.error(GOOGLE_ERROR);
+      toast.error(GOOGLE_AUTH_ERROR);
     }
   }
 
@@ -130,7 +128,7 @@ export function GoogleAuthButton({
       popup.close();
       popupRef.current = null;
       setLoading(false);
-      toast.error(GOOGLE_ERROR);
+      toast.error(GOOGLE_AUTH_ERROR);
     }
   }
 
