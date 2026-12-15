@@ -62,3 +62,22 @@ export type TorneioEdicaoDTO = {
   modo: Modo | "";
   descricao: string;
 };
+
+export type TorneioResumoDTO = {
+  id: string;
+  nome: string;
+  data: Date;
+  modo: string;
+  finalizado: boolean;
+  criadorId: string;
+  temConfrontos: boolean;
+};
+
+export type ParticipacaoDTO = TorneioResumoDTO & {
+  participanteId: string;
+};
+
+export type TorneiosDTO = {
+  criados: TorneioResumoDTO[];
+  participando: ParticipacaoDTO[];
+};

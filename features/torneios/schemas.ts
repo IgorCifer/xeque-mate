@@ -6,8 +6,7 @@ export const acceptConviteSchema = z.object({
   torneioId: z.uuid("ID do torneio inválido"),
 });
 
-export const updateTorneioSchema = z.object({
-  torneioId: z.uuid("ID do torneio inválido"),
+export const createTorneioSchema = z.object({
   nome: z.string("Informe o nome do torneio").trim().min(1, "Informe o nome do torneio"),
   data: z
     .iso.date("Informe uma data válida")
@@ -20,7 +19,15 @@ export const updateTorneioSchema = z.object({
     .transform((descricao) => descricao?.trim() || null),
 });
 
-export type UpdateTorneioInput = Omit<z.infer<typeof updateTorneioSchema>, "torneioId">;
+export const updateTorneioSchema = createTorneioSchema.extend({
+  torneioId: z.uuid("ID do torneio inválido"),
+});
+
+export type TorneioInput = z.infer<typeof createTorneioSchema>;
+
+export const deleteTorneioSchema = z.object({
+  torneioId: z.uuid("ID do torneio inválido"),
+});
 
 export const generateRodadasSchema = z.object({
   torneioId: z.uuid("ID do torneio inválido"),
