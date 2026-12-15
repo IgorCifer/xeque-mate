@@ -24,7 +24,13 @@ const navItems: NavItem[] = [
   { href: "/profile", label: "Perfil", icon: User, match: ["/userSettings"] },
 ];
 
-const routesWithoutShell = ["/login", "/registrar", "/esqueci-senha", "/redefinir-senha"];
+const routesWithoutShell = [
+  "/login",
+  "/login/google",
+  "/registrar",
+  "/esqueci-senha",
+  "/redefinir-senha",
+];
 
 function isActive(pathname: string, item: NavItem) {
   return [item.href, ...(item.match ?? [])].some(

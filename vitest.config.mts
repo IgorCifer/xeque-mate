@@ -51,6 +51,8 @@ export default defineConfig({
             BETTER_AUTH_URL: "http://localhost:3000",
             NEXT_PUBLIC_AUTH_URL: "http://localhost:3000",
             RESEND_API_KEY: "",
+            GOOGLE_CLIENT_ID: "integration-tests-google-client-id",
+            GOOGLE_CLIENT_SECRET: "integration-tests-google-client-secret",
           },
         },
       },
