@@ -16,7 +16,7 @@ Aplicativo web para clubes de xadrez: torneios no sistema suíço, desafios de p
 - Tailwind CSS 4 e [shadcn/ui](https://ui.shadcn.com)
 - [Prisma 7](https://www.prisma.io) com PostgreSQL 16
 - [better-auth](https://www.better-auth.com), com login por e-mail e senha
-- [chess.js](https://github.com/jhlywa/chess.js), [react-chessboard](https://github.com/Clariity/react-chessboard) e [tournament-pairings](https://github.com/slashinfty/tournament-pairings)
+- [chess.js](https://github.com/jhlywa/chess.js), e [react-chessboard](https://github.com/Clariity/react-chessboard)
 - [Vitest](https://vitest.dev) para os testes
 
 ## Rodando localmente

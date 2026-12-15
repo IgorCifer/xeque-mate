@@ -349,11 +349,11 @@ export function DeleteRodadasButton({ torneioId }: { torneioId: string }) {
 | DAL pública e interna | teste de integração contra o banco de teste, chamando a função com um `actor` (ou sem, se for interna) | `*.int.test.ts` ao lado do arquivo |
 | Server Actions | sem teste próprio: são finas e a DAL já é testada | — |
 
-**Os testes de integração conferem o estado do banco, e a chamada da operação fica isolada num helper.** Enquanto a área é legado, o helper chama a rota; quando a área migrar, só o helper passa a chamar a DAL, e as asserções continuam as mesmas.
+**Os testes de integração conferem o estado do banco, e a chamada da operação fica isolada num helper.** Se a operação mudar de lugar, só o helper muda, e as asserções continuam as mesmas. Foi assim que os testes de torneios passaram das rotas antigas para a DAL.
 
 ```ts
-async function finalizar(actor: Actor, torneioId: string) {
-  return callRoute(PUT, `/api/torneios/${torneioId}`, actor, { finalizado: true });
+async function finalizar(user: TestUser, torneioId: string) {
+  return finalizeTorneio({ userId: user.id }, torneioId);
 }
 
 it("concede os pontos uma vez só, mesmo com pedidos simultâneos", async () => {
@@ -364,12 +364,9 @@ it("concede os pontos uma vez só, mesmo com pedidos simultâneos", async () => 
 });
 ```
 
-Depois da migração, `finalizar` vira `() => finalizeTorneio(actor, torneioId)`, e o teste não muda.
-
 - **`server-only` no Vitest:** o pacote não está instalado; o Next resolve o import sozinho no build. No Vitest, ele é apontado para um módulo vazio por `resolve.alias` no `vitest.config.mts`.
 - **Onde ficam:** os helpers comuns estão em `test/integration/`:
   - `createUser`, que cria o usuário com sessão real do better-auth;
-  - `callRoute`, que chama um route handler direto;
   - `resetDatabase`, que limpa as tabelas antes de cada teste;
   - em `ops/`, um helper por operação de cada área.
 
