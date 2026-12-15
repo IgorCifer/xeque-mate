@@ -1,14 +1,12 @@
 "use client";
 
 import { useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/confirm-provider";
-import { chamarApiLegada } from "./api-legada";
+import { deleteRodadasAction } from "../actions";
 
 export function ExcluirConfrontosButton({ torneioId, disabled }: { torneioId: string; disabled: boolean }) {
-  const router = useRouter();
   const confirm = useConfirm();
   const [pending, startTransition] = useTransition();
 
@@ -21,13 +19,9 @@ export function ExcluirConfrontosButton({ torneioId, disabled }: { torneioId: st
     });
     if (!confirmed) return;
     startTransition(async () => {
-      const result = await chamarApiLegada(`/api/torneios/${torneioId}/rodadas`, "DELETE");
-      if (!result.ok) {
-        toast.error(result.error ?? "Falha ao excluir confrontos");
-        return;
-      }
-      toast.success("Confrontos excluídos e pontuações reiniciadas");
-      router.refresh();
+      const result = await deleteRodadasAction(torneioId);
+      if (result?.ok) toast.success(result.message ?? "Confrontos excluídos");
+      else toast.error(result?.error ?? "Falha ao excluir confrontos");
     });
   }
 

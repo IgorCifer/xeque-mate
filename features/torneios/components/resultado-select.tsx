@@ -1,7 +1,6 @@
 "use client";
 
 import { useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Select,
@@ -11,7 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { PartidaDTO } from "../types";
-import { chamarApiLegada } from "./api-legada";
+import { updateResultadoAction } from "../actions";
 
 type ResultadoSelectProps = {
   torneioId: string;
@@ -20,21 +19,12 @@ type ResultadoSelectProps = {
 };
 
 export function ResultadoSelect({ torneioId, partida, disabled }: ResultadoSelectProps) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   function salvar(resultado: string) {
     startTransition(async () => {
-      const result = await chamarApiLegada(
-        `/api/torneios/${torneioId}/partidas/${partida.id}`,
-        "PATCH",
-        { resultado },
-      );
-      if (!result.ok) {
-        toast.error(result.error ?? "Falha ao salvar resultado");
-        return;
-      }
-      router.refresh();
+      const result = await updateResultadoAction(torneioId, partida.id, resultado);
+      if (!result?.ok) toast.error(result?.error ?? "Falha ao salvar resultado");
     });
   }
 

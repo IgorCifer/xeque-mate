@@ -1,5 +1,5 @@
 import type { ResultadoPartida } from "@/app/generated/prisma2/enums";
-import { deltaFromResultado } from "@/lib/match-results";
+import { deltaFromResultado } from "./resultados";
 
 export type RankingParticipante = {
   id: string;

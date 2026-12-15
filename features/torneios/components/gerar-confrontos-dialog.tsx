@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useActionState, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { chamarApiLegada } from "./api-legada";
+import type { ActionState } from "@/lib/actions";
+import { generateRodadasAction } from "../actions";
 
 type GerarConfrontosDialogProps = {
   torneioId: string;
@@ -24,29 +24,23 @@ type GerarConfrontosDialogProps = {
 };
 
 export function GerarConfrontosDialog({ torneioId, finalizado, temConfrontos }: GerarConfrontosDialogProps) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [rodadas, setRodadas] = useState("1");
-  const [pending, startTransition] = useTransition();
-
-  function gerar(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const rounds = Number(rodadas);
-    if (!Number.isFinite(rounds) || rounds < 1) {
-      toast.error("Número de rodadas inválido");
-      return;
-    }
-    startTransition(async () => {
-      const result = await chamarApiLegada(`/api/torneios/${torneioId}/rodadas`, "POST", { rounds });
-      if (!result.ok) {
-        toast.error(result.error ?? "Não foi possível gerar confrontos");
-        return;
+  const [state, formAction, pending] = useActionState(
+    async (prev: ActionState, formData: FormData) => {
+      const result = await generateRodadasAction(prev, formData);
+      if (result?.ok) {
+        toast.success(result.message ?? "Confrontos gerados com sucesso");
+        setOpen(false);
+      } else if (result) {
+        const erroGeral = result.error ?? result.fieldErrors?.torneioId?.[0];
+        if (erroGeral) toast.error(erroGeral);
       }
-      toast.success("Confrontos gerados com sucesso");
-      setOpen(false);
-      router.refresh();
-    });
-  }
+      return result;
+    },
+    null,
+  );
+  const rodadasErrors = state?.ok === false ? state.fieldErrors?.rodadas : undefined;
 
   const label = finalizado
     ? "Finalizado"
@@ -73,20 +67,29 @@ export function GerarConfrontosDialog({ torneioId, finalizado, temConfrontos }: 
             Os confrontos são gerados pelo sistema suíço.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={gerar} className="space-y-4">
+        <form action={formAction} className="space-y-4">
+          <input type="hidden" name="torneioId" value={torneioId} />
           <div className="space-y-2">
             <Label htmlFor="rodadas" className="text-white">
               Quantas rodadas deseja gerar?
             </Label>
             <Input
               id="rodadas"
+              name="rodadas"
               type="number"
               min={1}
               inputMode="numeric"
               value={rodadas}
               onChange={(event) => setRodadas(event.target.value)}
+              aria-invalid={rodadasErrors ? true : undefined}
+              aria-describedby={rodadasErrors ? "rodadas-error" : undefined}
               className="bg-white/90 text-gray-900"
             />
+            {rodadasErrors ? (
+              <p id="rodadas-error" className="text-xs text-red-300">
+                {rodadasErrors[0]}
+              </p>
+            ) : null}
           </div>
           <DialogFooter>
             <Button

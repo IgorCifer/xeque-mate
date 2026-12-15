@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { removeParticipanteAction } from "@/features/torneios/actions";
 
 interface UserMini {
   id?: string | null;
@@ -159,10 +160,9 @@ export default function TorneiosPage() {
     }
 
     try {
-      const res = await fetch(`/api/torneios/${t.id}/participantes/${participante.id}`, { method: "DELETE" });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || json.error) {
-        alert(json.error ?? "Erro ao sair do torneio");
+      const result = await removeParticipanteAction(t.id, participante.id);
+      if (!result?.ok) {
+        alert(result?.error ?? "Erro ao sair do torneio");
         return;
       }
 

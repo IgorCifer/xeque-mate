@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { acceptConviteSchema, updateTorneioSchema } from "./schemas";
+import {
+  acceptConviteSchema,
+  generateRodadasSchema,
+  removeParticipanteSchema,
+  updateResultadoSchema,
+  updateTorneioSchema,
+} from "./schemas";
 
 const torneioId = "5b0f8c9e-2f7e-4c55-9a4f-1b2c3d4e5f60";
 
@@ -74,5 +80,42 @@ describe("updateTorneioSchema", () => {
 
   it("recusa id que não é UUID", () => {
     expect(erros({ ...valido, torneioId: "nao-e-uuid" })).toEqual({ torneioId: "ID do torneio inválido" });
+  });
+});
+
+describe("generateRodadasSchema", () => {
+  it("lê o número de rodadas do formulário", () => {
+    expect(generateRodadasSchema.parse({ torneioId, rodadas: "3" })).toEqual({ torneioId, rodadas: 3 });
+  });
+
+  it.each([["zero", "0"], ["negativo", "-1"], ["texto", "abc"], ["vazio", ""]])("recusa %s", (_caso, rodadas) => {
+    const result = generateRodadasSchema.safeParse({ torneioId, rodadas });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error.issues[0].message).toBe("Número de rodadas inválido");
+  });
+});
+
+describe("updateResultadoSchema", () => {
+  const partidaId = "6c1f9d0a-3e8f-4d66-8b5e-2c3d4e5f6071";
+
+  it.each(["WHITE_WIN", "BLACK_WIN", "DRAW"])("aceita %s", (resultado) => {
+    expect(updateResultadoSchema.safeParse({ torneioId, partidaId, resultado }).success).toBe(true);
+  });
+
+  it("recusa resultado fora da lista", () => {
+    const result = updateResultadoSchema.safeParse({ torneioId, partidaId, resultado: "" });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error.issues[0].message).toBe("Resultado inválido");
+  });
+});
+
+describe("removeParticipanteSchema", () => {
+  it("recusa id de participante que não é UUID", () => {
+    const result = removeParticipanteSchema.safeParse({ torneioId, participanteId: "x" });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error.issues[0].message).toBe("Participante não encontrado");
   });
 });

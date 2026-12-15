@@ -1,12 +1,11 @@
 "use client";
 
 import { useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/confirm-provider";
 import type { ParticipanteDTO } from "../types";
-import { chamarApiLegada } from "./api-legada";
+import { removeParticipanteAction } from "../actions";
 
 type RemoverParticipanteButtonProps = {
   torneioId: string;
@@ -15,7 +14,6 @@ type RemoverParticipanteButtonProps = {
 };
 
 export function RemoverParticipanteButton({ torneioId, participante, disabled }: RemoverParticipanteButtonProps) {
-  const router = useRouter();
   const confirm = useConfirm();
   const [pending, startTransition] = useTransition();
 
@@ -28,15 +26,8 @@ export function RemoverParticipanteButton({ torneioId, participante, disabled }:
     });
     if (!confirmed) return;
     startTransition(async () => {
-      const result = await chamarApiLegada(
-        `/api/torneios/${torneioId}/participantes/${participante.id}`,
-        "DELETE",
-      );
-      if (!result.ok) {
-        toast.error(result.error ?? "Erro ao remover participante");
-        return;
-      }
-      router.refresh();
+      const result = await removeParticipanteAction(torneioId, participante.id);
+      if (!result?.ok) toast.error(result?.error ?? "Erro ao remover participante");
     });
   }
 

@@ -21,3 +21,25 @@ export const updateTorneioSchema = z.object({
 });
 
 export type UpdateTorneioInput = Omit<z.infer<typeof updateTorneioSchema>, "torneioId">;
+
+export const generateRodadasSchema = z.object({
+  torneioId: z.uuid("ID do torneio inválido"),
+  rodadas: z.coerce
+    .number("Número de rodadas inválido")
+    .refine((rodadas) => Number.isFinite(rodadas) && rodadas >= 1, "Número de rodadas inválido"),
+});
+
+export const deleteRodadasSchema = z.object({
+  torneioId: z.uuid("ID do torneio inválido"),
+});
+
+export const updateResultadoSchema = z.object({
+  torneioId: z.uuid("ID do torneio inválido"),
+  partidaId: z.uuid("Partida não encontrada"),
+  resultado: z.enum(["WHITE_WIN", "BLACK_WIN", "DRAW"], "Resultado inválido"),
+});
+
+export const removeParticipanteSchema = z.object({
+  torneioId: z.uuid("ID do torneio inválido"),
+  participanteId: z.uuid("Participante não encontrado"),
+});

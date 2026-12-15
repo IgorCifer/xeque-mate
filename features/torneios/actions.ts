@@ -1,11 +1,26 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { z } from "zod";
 import { requireActor } from "@/lib/session";
 import { toActionError, toFieldErrors, type ActionState } from "@/lib/actions";
 import type { UnlockedAchievement } from "@/features/conquistas/types";
-import { acceptConvite, updateTorneio } from "./dal";
-import { acceptConviteSchema, updateTorneioSchema } from "./schemas";
+import {
+  acceptConvite,
+  deleteRodadas,
+  generateRodadas,
+  removeParticipante,
+  updateResultado,
+  updateTorneio,
+} from "./dal";
+import {
+  acceptConviteSchema,
+  deleteRodadasSchema,
+  generateRodadasSchema,
+  removeParticipanteSchema,
+  updateResultadoSchema,
+  updateTorneioSchema,
+} from "./schemas";
 import type { AcceptConviteState } from "./types";
 
 export async function acceptConviteAction(
@@ -41,4 +56,75 @@ export async function updateTorneioAction(
   revalidatePath("/torneios");
   revalidatePath(`/torneios/${torneioId}`);
   return { ok: true, message: "Torneio atualizado" };
+}
+
+function revalidateTorneio(torneioId: string) {
+  revalidatePath("/torneios");
+  revalidatePath(`/torneios/${torneioId}`);
+}
+
+function primeiroErro(error: z.ZodError) {
+  return { ok: false as const, error: error.issues[0]?.message };
+}
+
+export async function generateRodadasAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const actor = await requireActor();
+  const parsed = generateRodadasSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return toFieldErrors(parsed.error);
+  try {
+    await generateRodadas(actor, parsed.data.torneioId, parsed.data.rodadas);
+  } catch (error) {
+    return toActionError(error);
+  }
+  revalidateTorneio(parsed.data.torneioId);
+  return { ok: true, message: "Confrontos gerados com sucesso" };
+}
+
+export async function deleteRodadasAction(torneioId: string): Promise<ActionState> {
+  const actor = await requireActor();
+  const parsed = deleteRodadasSchema.safeParse({ torneioId });
+  if (!parsed.success) return primeiroErro(parsed.error);
+  try {
+    await deleteRodadas(actor, parsed.data.torneioId);
+  } catch (error) {
+    return toActionError(error);
+  }
+  revalidateTorneio(parsed.data.torneioId);
+  return { ok: true, message: "Confrontos excluídos e pontuações reiniciadas" };
+}
+
+export async function updateResultadoAction(
+  torneioId: string,
+  partidaId: string,
+  resultado: string,
+): Promise<ActionState> {
+  const actor = await requireActor();
+  const parsed = updateResultadoSchema.safeParse({ torneioId, partidaId, resultado });
+  if (!parsed.success) return primeiroErro(parsed.error);
+  try {
+    await updateResultado(actor, parsed.data.torneioId, parsed.data.partidaId, parsed.data.resultado);
+  } catch (error) {
+    return toActionError(error);
+  }
+  revalidateTorneio(parsed.data.torneioId);
+  return { ok: true };
+}
+
+export async function removeParticipanteAction(
+  torneioId: string,
+  participanteId: string,
+): Promise<ActionState> {
+  const actor = await requireActor();
+  const parsed = removeParticipanteSchema.safeParse({ torneioId, participanteId });
+  if (!parsed.success) return primeiroErro(parsed.error);
+  try {
+    await removeParticipante(actor, parsed.data.torneioId, parsed.data.participanteId);
+  } catch (error) {
+    return toActionError(error);
+  }
+  revalidateTorneio(parsed.data.torneioId);
+  return { ok: true };
 }
