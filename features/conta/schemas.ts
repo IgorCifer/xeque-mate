@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+export const userNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Digite ao menos 2 letras.")
+  .max(50, "O nome deve ter no máximo 50 caracteres.");
+
 export const loginSchema = z.object({
   email: z.email("Digite um e-mail válido."),
   password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
@@ -7,7 +13,7 @@ export const loginSchema = z.object({
 
 export const registerSchema = z
   .object({
-    name: z.string().min(2, "Digite ao menos 2 letras."),
+    name: userNameSchema,
     email: z.email("Digite um e-mail válido."),
     password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
     repeatPassword: z.string(),
