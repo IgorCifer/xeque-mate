@@ -19,3 +19,8 @@ export async function requireActor(): Promise<Actor> {
   const session = await requireSession();
   return { userId: session.user.id };
 }
+
+export async function redirectIfAuthenticated(destination = "/home") {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (session) redirect(destination);
+}
