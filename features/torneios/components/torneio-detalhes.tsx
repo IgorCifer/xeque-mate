@@ -20,6 +20,7 @@ import { CompartilharConviteDialog } from "./compartilhar-convite-dialog";
 import { ExcluirConfrontosButton } from "./excluir-confrontos-button";
 import { FinalizarTorneioButton } from "./finalizar-torneio-button";
 import { GerarConfrontosDialog } from "./gerar-confrontos-dialog";
+import { Jogador } from "./jogador";
 import { RemoverParticipanteButton } from "./remover-participante-button";
 import { ResultadoSelect } from "./resultado-select";
 
@@ -68,8 +69,8 @@ function ParticipanteItem({
 }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/5 p-3">
-      <div className="flex items-center gap-2">
-        <span className="font-semibold">{participante.nome}</span>
+      <div className="flex min-w-0 items-center gap-2">
+        <Jogador participante={participante} className="font-semibold" />
         {participante.userId === userId && <VoceBadge />}
       </div>
       {torneio.criadorId === userId && (
@@ -185,11 +186,18 @@ export function TorneioDetalhes({ torneio, userId }: TorneioDetalhesProps) {
                     key={partida.id}
                     className="flex flex-col gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="flex flex-col">
-                      <span className="font-semibold">
-                        {partida.white.nome}
-                        {partida.black ? ` vs ${partida.black.nome}` : " (bye)"}
-                      </span>
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+                        <Jogador participante={partida.white} />
+                        {partida.black ? (
+                          <>
+                            <span className="text-sm font-normal text-white/70">vs</span>
+                            <Jogador participante={partida.black} />
+                          </>
+                        ) : (
+                          <span className="text-sm font-normal text-white/70">(bye)</span>
+                        )}
+                      </div>
                       <span className="text-xs text-gray-300">{descricaoDoResultado(partida)}</span>
                     </div>
                     {partida.black && isCriador && (
@@ -214,7 +222,7 @@ export function TorneioDetalhes({ torneio, userId }: TorneioDetalhesProps) {
                 <Crown aria-hidden className="size-5 text-yellow-400" />
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-bold tracking-wide text-yellow-200 uppercase">Líder</span>
-                  <span className="font-semibold text-white">{lider.nome}</span>
+                  <Jogador participante={lider} className="font-semibold text-white" />
                   {lider.userId === userId && <VoceBadge />}
                 </div>
               </li>

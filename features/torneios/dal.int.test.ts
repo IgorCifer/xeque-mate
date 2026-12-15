@@ -196,6 +196,21 @@ describe("página do torneio", () => {
     ]);
   });
 
+  it("traz a foto de cada participante nas listas, nas partidas e na classificação", async () => {
+    const { criador, convidados, torneioId } = await seedTorneio(2);
+    const foto = `/api/avatar/${criador.id}?v=1`;
+    await prisma.user.update({ where: { id: criador.id }, data: { image: foto } });
+    await gerarRodadas(criador, torneioId);
+
+    const torneio = await getTorneio({ userId: criador.id }, torneioId);
+
+    const fotos = Object.fromEntries(torneio.participantes.map((p) => [p.userId, p.image]));
+    expect(fotos).toEqual({ [criador.id]: foto, [convidados[0].id]: null });
+    const [partida] = torneio.rodadas[0].partidas;
+    expect([partida.white, partida.black].map((j) => j?.image).sort()).toEqual([foto, null].sort());
+    expect(torneio.classificacao.map((c) => fotos[c.userId])).toEqual(torneio.classificacao.map((c) => c.image));
+  });
+
   it("não expõe o e-mail dos participantes", async () => {
     const { criador, convidados, torneioId } = await seedTorneio(2);
 

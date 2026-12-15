@@ -17,6 +17,7 @@ export type ParticipanteDTO = {
   id: string;
   userId: string;
   nome: string;
+  image: string | null;
 };
 
 export type PartidaDTO = {

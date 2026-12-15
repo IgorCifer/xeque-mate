@@ -94,7 +94,7 @@ export async function getTorneio(_actor: Actor, torneioId: string): Promise<Torn
           vitorias: true,
           derrotas: true,
           empates: true,
-          user: { select: { name: true } },
+          user: { select: { name: true, image: true } },
         },
       },
       partidas: {
@@ -106,10 +106,13 @@ export async function getTorneio(_actor: Actor, torneioId: string): Promise<Torn
   if (!torneio) throw new NotFoundError("Torneio não encontrado");
 
   const participantes = new Map<string, ParticipanteDTO>(
-    torneio.participantes.map((p) => [p.id, { id: p.id, userId: p.userId, nome: p.user.name }]),
+    torneio.participantes.map((p) => [
+      p.id,
+      { id: p.id, userId: p.userId, nome: p.user.name, image: p.user.image },
+    ]),
   );
   const participante = (id: string): ParticipanteDTO =>
-    participantes.get(id) ?? { id, userId: "", nome: "Participante" };
+    participantes.get(id) ?? { id, userId: "", nome: "Participante", image: null };
 
   const rodadas: RodadaDTO[] = [];
   for (const partida of torneio.partidas) {
