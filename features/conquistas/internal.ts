@@ -36,7 +36,7 @@ export async function calculateUserProgress(userId: string, db: Db = prisma): Pr
       id: true,
       torneio: {
         select: {
-          participantes: { select: { id: true, pontos: true, vitorias: true } },
+          participantes: { select: { id: true } },
           partidas: { select: { whiteId: true, blackId: true, resultado: true } },
         },
       },

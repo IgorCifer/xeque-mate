@@ -2,117 +2,113 @@ import { describe, expect, it } from "vitest";
 import { ResultadoPartida } from "@/app/generated/prisma2/enums";
 import {
   compareTournamentRanking,
+  pontosDaPartida,
   rankTournament,
   type RankingPartida,
 } from "./classificacao";
 
-const jogador = (id: string, pontos: number, vitorias = 0) => ({ id, pontos, vitorias });
+const { WHITE_WIN, BLACK_WIN, DRAW } = ResultadoPartida;
+
+const jogadores = (...ids: string[]) => ids.map((id) => ({ id }));
 
 const partida = (
   whiteId: string,
   blackId: string | null,
-  resultado: ResultadoPartida | null
+  resultado: ResultadoPartida | null,
 ): RankingPartida => ({ whiteId, blackId, resultado });
 
 const ids = (classificados: readonly { id: string }[]) => classificados.map((c) => c.id);
-const posicoes = (classificados: readonly { posicao: number }[]) =>
-  classificados.map((c) => c.posicao);
+const posicoes = (classificados: readonly { posicao: number }[]) => classificados.map((c) => c.posicao);
+
+describe("pontosDaPartida", () => {
+  it.each([
+    [WHITE_WIN, 1, 0],
+    [BLACK_WIN, 0, 1],
+    [DRAW, 0.5, 0.5],
+  ] as const)("%s vale %s para as brancas e %s para as pretas", (resultado, brancas, pretas) => {
+    expect(pontosDaPartida(resultado, "WHITE")).toBe(brancas);
+    expect(pontosDaPartida(resultado, "BLACK")).toBe(pretas);
+  });
+});
 
 describe("rankTournament", () => {
-  it("ordena por pontos, do maior para o menor", () => {
-    const ranking = rankTournament([jogador("A", 1), jogador("B", 3), jogador("C", 2.5)], []);
-    expect(ids(ranking)).toEqual(["B", "C", "A"]);
-    expect(posicoes(ranking)).toEqual([1, 2, 3]);
-  });
+  it("calcula o placar de cada jogador a partir das partidas", () => {
+    const ranking = rankTournament(jogadores("A", "B"), [partida("A", "B", WHITE_WIN), partida("B", "A", DRAW)]);
 
-  it("calcula Buchholz e Sonneborn-Berger das partidas", () => {
-    const ranking = rankTournament(
-      [jogador("A", 1.5, 1), jogador("B", 1, 1), jogador("C", 1), jogador("D", 0.5)],
-      [
-        partida("A", "B", ResultadoPartida.WHITE_WIN),
-        partida("C", "D", ResultadoPartida.DRAW),
-        partida("C", "A", ResultadoPartida.DRAW),
-        partida("D", "B", ResultadoPartida.BLACK_WIN),
-      ]
-    );
-
-    expect(ranking.map(({ id, buchholz, sonnebornBerger }) => [id, buchholz, sonnebornBerger])).toEqual([
-      ["A", 2, 1.5],
-      ["C", 2, 1],
-      ["B", 2, 0.5],
-      ["D", 2, 0.5],
+    expect(ranking.map(({ id, pontos, vitorias, derrotas, empates, partidas }) => ({
+      id,
+      pontos,
+      vitorias,
+      derrotas,
+      empates,
+      partidas,
+    }))).toEqual([
+      { id: "A", pontos: 1.5, vitorias: 1, derrotas: 0, empates: 1, partidas: 2 },
+      { id: "B", pontos: 0.5, vitorias: 0, derrotas: 1, empates: 1, partidas: 2 },
     ]);
   });
 
-  it("empate em pontos: maior Buchholz fica na frente, mesmo com SB menor", () => {
-    const ranking = rankTournament(
-      [jogador("A", 3), jogador("B", 1.5), jogador("C", 1.5, 1), jogador("D", 1)],
-      [partida("A", "B", ResultadoPartida.WHITE_WIN), partida("C", "D", ResultadoPartida.WHITE_WIN)]
-    );
-    expect(ids(ranking)).toEqual(["A", "B", "C", "D"]);
+  it("o bye vale uma vitória, e partida sem resultado não conta", () => {
+    const ranking = rankTournament(jogadores("A", "B"), [partida("A", null, WHITE_WIN), partida("A", "B", null)]);
+
+    expect(ranking[0]).toMatchObject({ id: "A", pontos: 1, vitorias: 1, partidas: 1, buchholz: 0, sonnebornBerger: 0 });
+    expect(ranking[1]).toMatchObject({ id: "B", pontos: 0, partidas: 0, buchholz: 0, sonnebornBerger: 0 });
   });
 
-  it("empate em pontos e Buchholz: maior SB fica na frente", () => {
-    const ranking = rankTournament(
-      [jogador("A", 1.5, 1), jogador("B", 1, 1), jogador("C", 1), jogador("D", 0.5)],
-      [
-        partida("A", "B", ResultadoPartida.WHITE_WIN),
-        partida("C", "D", ResultadoPartida.DRAW),
-        partida("C", "A", ResultadoPartida.DRAW),
-        partida("D", "B", ResultadoPartida.BLACK_WIN),
-      ]
-    );
-    expect(ids(ranking)).toEqual(["A", "C", "B", "D"]);
-  });
+  it("calcula Buchholz e Sonneborn-Berger e usa o SB no empate de pontos e Buchholz", () => {
+    const ranking = rankTournament(jogadores("A", "B", "C", "D"), [
+      partida("A", "B", WHITE_WIN),
+      partida("C", "D", DRAW),
+      partida("C", "A", DRAW),
+      partida("D", "B", BLACK_WIN),
+    ]);
 
-  it("empate em pontos, Buchholz e SB: mais vitórias fica na frente", () => {
-    const ranking = rankTournament([jogador("A", 1, 0), jogador("B", 1, 1)], []);
-    expect(ids(ranking)).toEqual(["B", "A"]);
-    expect(posicoes(ranking)).toEqual([1, 2]);
-  });
-
-  it("bye e partida sem resultado não contam no desempate", () => {
-    const ranking = rankTournament(
-      [jogador("A", 1, 1), jogador("B", 0)],
-      [partida("A", null, ResultadoPartida.WHITE_WIN), partida("A", "B", null)]
-    );
-    expect(ranking.map(({ buchholz, sonnebornBerger }) => [buchholz, sonnebornBerger])).toEqual([
-      [0, 0],
-      [0, 0],
+    expect(ranking.map(({ id, pontos, buchholz, sonnebornBerger }) => [id, pontos, buchholz, sonnebornBerger])).toEqual([
+      ["A", 1.5, 2, 1.5],
+      ["C", 1, 2, 1],
+      ["B", 1, 2, 0.5],
+      ["D", 0.5, 2, 0.5],
     ]);
   });
 
   it("empate total divide a posição e pula as seguintes", () => {
-    const ranking = rankTournament(
-      [jogador("A", 2, 2), jogador("B", 1, 1), jogador("C", 1, 1), jogador("D", 0)],
-      []
-    );
-    expect(posicoes(ranking)).toEqual([1, 2, 2, 4]);
+    const ranking = rankTournament(jogadores("A", "B", "C", "D"), [
+      partida("A", "B", WHITE_WIN),
+      partida("C", "D", WHITE_WIN),
+    ]);
+
+    expect(ids(ranking)).toEqual(["A", "C", "B", "D"]);
+    expect(posicoes(ranking)).toEqual([1, 1, 3, 3]);
   });
 
-  it("empate total no topo deixa todos em 1º", () => {
-    const ranking = rankTournament(
-      [jogador("A", 1, 1), jogador("B", 1, 1), jogador("C", 1, 1), jogador("D", 0)],
-      []
-    );
-    expect(posicoes(ranking)).toEqual([1, 1, 1, 4]);
+  it("sem partidas, todos dividem o 1º lugar", () => {
+    expect(posicoes(rankTournament(jogadores("A", "B", "C"), []))).toEqual([1, 1, 1]);
+  });
+
+  it("ignora partidas de quem não está na lista", () => {
+    const ranking = rankTournament(jogadores("A"), [partida("A", "X", WHITE_WIN)]);
+
+    expect(ranking[0]).toMatchObject({ pontos: 1, vitorias: 1, partidas: 1, buchholz: 0 });
   });
 
   it("não altera a lista original e mantém os demais campos", () => {
-    const jogadores = [
-      { ...jogador("A", 0), nome: "Ana" },
-      { ...jogador("B", 1, 1), nome: "Bia" },
+    const lista = [
+      { id: "A", nome: "Ana" },
+      { id: "B", nome: "Bia" },
     ];
-    const copia = structuredClone(jogadores);
+    const copia = structuredClone(lista);
 
-    const ranking = rankTournament(jogadores, []);
+    const ranking = rankTournament(lista, [partida("B", "A", WHITE_WIN)]);
 
-    expect(jogadores).toEqual(copia);
+    expect(lista).toEqual(copia);
     expect(ranking[0]).toEqual({
       id: "B",
+      nome: "Bia",
       pontos: 1,
       vitorias: 1,
-      nome: "Bia",
+      derrotas: 0,
+      empates: 0,
+      partidas: 1,
       buchholz: 0,
       sonnebornBerger: 0,
       posicao: 1,
@@ -126,18 +122,28 @@ describe("rankTournament", () => {
 
 describe("compareTournamentRanking", () => {
   const desempate = (pontos: number, buchholz: number, sonnebornBerger: number, vitorias: number) => ({
-    id: "X",
     pontos,
     vitorias,
     buchholz,
     sonnebornBerger,
   });
 
-  it("negativo quando o primeiro fica na frente, positivo quando fica atrás", () => {
-    const melhor = desempate(2, 3, 1, 1);
-    const pior = desempate(2, 2, 4, 2);
-    expect(compareTournamentRanking(melhor, pior)).toBeLessThan(0);
-    expect(compareTournamentRanking(pior, melhor)).toBeGreaterThan(0);
+  it("ordena por pontos, depois Buchholz, depois SB e por fim vitórias", () => {
+    const ordem = [
+      desempate(1, 3, 0, 0),
+      desempate(2, 0, 0, 0),
+      desempate(1, 2, 2, 0),
+      desempate(1, 2, 1, 1),
+      desempate(1, 2, 1, 0),
+    ].sort(compareTournamentRanking);
+
+    expect(ordem).toEqual([
+      desempate(2, 0, 0, 0),
+      desempate(1, 3, 0, 0),
+      desempate(1, 2, 2, 0),
+      desempate(1, 2, 1, 1),
+      desempate(1, 2, 1, 0),
+    ]);
   });
 
   it("zero em empate total", () => {

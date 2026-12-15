@@ -298,10 +298,10 @@ describe("edição", () => {
 });
 
 async function placar(participanteId: string) {
-  return prisma.participante.findUniqueOrThrow({
-    where: { id: participanteId },
-    select: { pontos: true, vitorias: true, derrotas: true, empates: true, partidas: true },
-  });
+  const { torneioId, userId } = await prisma.participante.findUniqueOrThrow({ where: { id: participanteId } });
+  const { classificacao } = await getTorneio({ userId }, torneioId);
+  const { pontos, vitorias, derrotas, empates, partidas } = classificacao.find((c) => c.id === participanteId)!;
+  return { pontos, vitorias, derrotas, empates, partidas };
 }
 
 async function partidaComDoisJogadores(torneioId: string) {
