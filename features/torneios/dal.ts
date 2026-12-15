@@ -11,7 +11,6 @@ import { formatDataInput } from "./domain/data";
 import { LIMITE_TORNEIOS_CRIADOS, LIMITE_TORNEIOS_PARTICIPANDO } from "./domain/limites";
 import { normalizarModo } from "./domain/modos";
 import { gerarRodadasSuicas } from "./domain/pareamento";
-import { resultadoChangeDelta, type ParticipanteStats } from "./domain/resultados";
 import type { TorneioInput } from "./schemas";
 import type {
   ConviteDTO,
@@ -89,11 +88,6 @@ export async function getTorneio(_actor: Actor, torneioId: string): Promise<Torn
         select: {
           id: true,
           userId: true,
-          pontos: true,
-          partidas: true,
-          vitorias: true,
-          derrotas: true,
-          empates: true,
           user: { select: { name: true, image: true } },
         },
       },
@@ -130,14 +124,7 @@ export async function getTorneio(_actor: Actor, torneioId: string): Promise<Torn
   }
 
   const classificacao = rankTournament(
-    torneio.participantes.map((p) => ({
-      id: p.id,
-      pontos: p.pontos,
-      partidas: p.partidas,
-      vitorias: p.vitorias,
-      derrotas: p.derrotas,
-      empates: p.empates,
-    })),
+    torneio.participantes.map((p) => ({ id: p.id })),
     torneio.partidas,
   ).map((p) => ({ ...participante(p.id), ...p }));
 
@@ -190,16 +177,6 @@ export async function updateTorneio(
   });
 }
 
-function incrementos(delta: ParticipanteStats) {
-  return {
-    pontos: { increment: delta.pontos },
-    vitorias: { increment: delta.vitorias },
-    derrotas: { increment: delta.derrotas },
-    empates: { increment: delta.empates },
-    partidas: { increment: delta.partidas },
-  };
-}
-
 async function travarTorneio(tx: Db, torneioId: string) {
   await tx.$queryRaw`SELECT 1 FROM "torneio" WHERE "id" = ${torneioId} FOR UPDATE`;
 }
@@ -212,8 +189,8 @@ export async function generateRodadas(actor: Actor, torneioId: string, rodadas: 
       select: {
         criadorId: true,
         finalizado: true,
-        participantes: { select: { id: true, pontos: true } },
-        partidas: { select: { rodada: true, whiteId: true, blackId: true } },
+        participantes: { select: { id: true } },
+        partidas: { select: { rodada: true, whiteId: true, blackId: true, resultado: true } },
       },
     });
     if (!torneio) throw new NotFoundError("Torneio não encontrado");
@@ -227,7 +204,11 @@ export async function generateRodadas(actor: Actor, torneioId: string, rodadas: 
       throw new RuleViolationError("É necessário ao menos 2 participantes");
     }
 
-    const geradas = gerarRodadasSuicas(torneio.participantes, torneio.partidas, rodadas);
+    const jogadores = rankTournament(torneio.participantes, torneio.partidas).map((p) => ({
+      id: p.id,
+      pontos: p.pontos,
+    }));
+    const geradas = gerarRodadasSuicas(jogadores, torneio.partidas, rodadas);
     if (!geradas.length) throw new RuleViolationError("Não foi possível gerar novos confrontos");
 
     await tx.partida.createMany({
@@ -239,12 +220,6 @@ export async function generateRodadas(actor: Actor, torneioId: string, rodadas: 
         resultado: partida.blackId ? null : ResultadoPartida.WHITE_WIN,
       })),
     });
-    for (const bye of geradas.filter((partida) => !partida.blackId)) {
-      await tx.participante.update({
-        where: { id: bye.whiteId },
-        data: { pontos: { increment: 1 }, vitorias: { increment: 1 }, partidas: { increment: 1 } },
-      });
-    }
 
     return [...new Set(geradas.map((partida) => partida.rodada))];
   });
@@ -266,10 +241,6 @@ export async function deleteRodadas(actor: Actor, torneioId: string): Promise<vo
     }
 
     await tx.partida.deleteMany({ where: { torneioId } });
-    await tx.participante.updateMany({
-      where: { torneioId },
-      data: { pontos: 0, vitorias: 0, derrotas: 0, empates: 0, partidas: 0 },
-    });
   });
 }
 
@@ -285,9 +256,6 @@ export async function updateResultado(
       where: { id: partidaId },
       select: {
         torneioId: true,
-        whiteId: true,
-        blackId: true,
-        resultado: true,
         torneio: { select: { criadorId: true, finalizado: true } },
       },
     });
@@ -300,16 +268,6 @@ export async function updateResultado(
     }
 
     await tx.partida.update({ where: { id: partidaId }, data: { resultado } });
-    await tx.participante.update({
-      where: { id: partida.whiteId },
-      data: incrementos(resultadoChangeDelta(partida.resultado, resultado, "WHITE")),
-    });
-    if (partida.blackId) {
-      await tx.participante.update({
-        where: { id: partida.blackId },
-        data: incrementos(resultadoChangeDelta(partida.resultado, resultado, "BLACK")),
-      });
-    }
   });
 }
 

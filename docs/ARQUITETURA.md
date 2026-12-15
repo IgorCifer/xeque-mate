@@ -336,7 +336,7 @@ export function DeleteRodadasButton({ torneioId }: { torneioId: string }) {
 ## Nomes
 
 - **Textos da interface:** em português.
-- **Identificadores:** os nomes do domínio seguem o schema do Prisma, em português (`torneio`, `partida`, `rodada`, `participante`, `resultado`). Verbos e termos técnicos ficam em inglês, como o código já faz em `deltaFromResultado`: `getTorneio`, `listRodadas`, `renameTorneioAction`, `TorneioDTO`.
+- **Identificadores:** os nomes do domínio seguem o schema do Prisma, em português (`torneio`, `partida`, `rodada`, `participante`, `resultado`). Verbos e termos técnicos ficam em inglês, como o código já faz: `getTorneio`, `rankTournament`, `pontosDaPartida`, `listRodadas`, `renameTorneioAction`, `TorneioDTO`.
 - **Arquivos** em kebab-case (`standings-table.tsx`), e **componentes** em PascalCase.
 - **Server Actions** terminam em `Action`, e **schemas** em `Schema`.
 - **Nada de comentários no código** (regra do `CLAUDE.md`).
