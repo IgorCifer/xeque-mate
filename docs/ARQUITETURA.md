@@ -381,4 +381,4 @@ Depois da migração, `finalizar` vira `() => finalizeTorneio(actor, torneioId)`
 
 - **Uma área de cada vez, pelo dono.** Ao refazer uma área, o código dela vai para `features/<area>`, e as rotas, componentes e helpers antigos dela são apagados no mesmo trabalho.
 - **Até lá, o legado fica como está.** Não se refatora código de outra área "de passagem". Se algo quebrar ou precisar mudar, abre-se uma issue para o dono.
-- **Os helpers de `lib/`** que hoje são de uma área só (ex.: `lib/match-results.ts`) mudam para o `domain/` da área quando ela for refeita.
+- **Os helpers de `lib/`** que hoje são de uma área só mudam para o `domain/` da área quando ela for refeita, como já aconteceu com a classificação e os resultados de torneios.

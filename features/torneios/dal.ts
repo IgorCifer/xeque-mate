@@ -1,13 +1,16 @@
 import "server-only";
-import prisma from "@/lib/prisma";
+import prisma, { type Db } from "@/lib/prisma";
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from "@/lib/errors";
 import type { Actor } from "@/lib/session";
 import { recordTournamentJoined } from "@/features/conquistas/internal";
 import type { UnlockedAchievement } from "@/features/conquistas/types";
+import { ResultadoPartida } from "@/app/generated/prisma2/enums";
 import { rankTournament } from "./domain/classificacao";
 import { formatDataInput } from "./domain/data";
 import { LIMITE_TORNEIOS_PARTICIPANDO } from "./domain/limites";
 import { normalizarModo } from "./domain/modos";
+import { gerarRodadasSuicas } from "./domain/pareamento";
+import { resultadoChangeDelta, type ParticipanteStats } from "./domain/resultados";
 import type { UpdateTorneioInput } from "./schemas";
 import type {
   ConviteDTO,
@@ -179,4 +182,156 @@ export async function updateTorneio(
     where: { id: torneioId },
     data: { nome: input.nome, data: input.data, modo: input.modo, descricao: input.descricao },
   });
+}
+
+function incrementos(delta: ParticipanteStats) {
+  return {
+    pontos: { increment: delta.pontos },
+    vitorias: { increment: delta.vitorias },
+    derrotas: { increment: delta.derrotas },
+    empates: { increment: delta.empates },
+    partidas: { increment: delta.partidas },
+  };
+}
+
+async function travarTorneio(tx: Db, torneioId: string) {
+  await tx.$queryRaw`SELECT 1 FROM "torneio" WHERE "id" = ${torneioId} FOR UPDATE`;
+}
+
+export async function generateRodadas(actor: Actor, torneioId: string, rodadas: number): Promise<number[]> {
+  return prisma.$transaction(async (tx) => {
+    await travarTorneio(tx, torneioId);
+    const torneio = await tx.torneio.findUnique({
+      where: { id: torneioId },
+      select: {
+        criadorId: true,
+        finalizado: true,
+        participantes: { select: { id: true, pontos: true } },
+        partidas: { select: { rodada: true, whiteId: true, blackId: true } },
+      },
+    });
+    if (!torneio) throw new NotFoundError("Torneio não encontrado");
+    if (torneio.criadorId !== actor.userId) {
+      throw new ForbiddenError("Somente o criador pode gerar confrontos");
+    }
+    if (torneio.finalizado) {
+      throw new ConflictError("Torneio finalizado: não é possível gerar confrontos");
+    }
+    if (torneio.participantes.length < 2) {
+      throw new RuleViolationError("É necessário ao menos 2 participantes");
+    }
+
+    const geradas = gerarRodadasSuicas(torneio.participantes, torneio.partidas, rodadas);
+    if (!geradas.length) throw new RuleViolationError("Não foi possível gerar novos confrontos");
+
+    await tx.partida.createMany({
+      data: geradas.map((partida) => ({
+        torneioId,
+        rodada: partida.rodada,
+        whiteId: partida.whiteId,
+        blackId: partida.blackId,
+        resultado: partida.blackId ? null : ResultadoPartida.WHITE_WIN,
+      })),
+    });
+    for (const bye of geradas.filter((partida) => !partida.blackId)) {
+      await tx.participante.update({
+        where: { id: bye.whiteId },
+        data: { pontos: { increment: 1 }, vitorias: { increment: 1 }, partidas: { increment: 1 } },
+      });
+    }
+
+    return [...new Set(geradas.map((partida) => partida.rodada))];
+  });
+}
+
+export async function deleteRodadas(actor: Actor, torneioId: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    await travarTorneio(tx, torneioId);
+    const torneio = await tx.torneio.findUnique({
+      where: { id: torneioId },
+      select: { criadorId: true, finalizado: true },
+    });
+    if (!torneio) throw new NotFoundError("Torneio não encontrado");
+    if (torneio.criadorId !== actor.userId) {
+      throw new ForbiddenError("Somente o criador pode excluir confrontos");
+    }
+    if (torneio.finalizado) {
+      throw new ConflictError("Torneio finalizado: não é possível excluir confrontos");
+    }
+
+    await tx.partida.deleteMany({ where: { torneioId } });
+    await tx.participante.updateMany({
+      where: { torneioId },
+      data: { pontos: 0, vitorias: 0, derrotas: 0, empates: 0, partidas: 0 },
+    });
+  });
+}
+
+export async function updateResultado(
+  actor: Actor,
+  torneioId: string,
+  partidaId: string,
+  resultado: ResultadoPartida,
+): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    await travarTorneio(tx, torneioId);
+    const partida = await tx.partida.findUnique({
+      where: { id: partidaId },
+      select: {
+        torneioId: true,
+        whiteId: true,
+        blackId: true,
+        resultado: true,
+        torneio: { select: { criadorId: true, finalizado: true } },
+      },
+    });
+    if (!partida || partida.torneioId !== torneioId) throw new NotFoundError("Partida não encontrada");
+    if (partida.torneio.criadorId !== actor.userId) {
+      throw new ForbiddenError("Somente o criador pode registrar resultados");
+    }
+    if (partida.torneio.finalizado) {
+      throw new ConflictError("Torneio finalizado: não é possível alterar resultados");
+    }
+
+    await tx.partida.update({ where: { id: partidaId }, data: { resultado } });
+    await tx.participante.update({
+      where: { id: partida.whiteId },
+      data: incrementos(resultadoChangeDelta(partida.resultado, resultado, "WHITE")),
+    });
+    if (partida.blackId) {
+      await tx.participante.update({
+        where: { id: partida.blackId },
+        data: incrementos(resultadoChangeDelta(partida.resultado, resultado, "BLACK")),
+      });
+    }
+  });
+}
+
+export async function removeParticipante(actor: Actor, torneioId: string, participanteId: string): Promise<void> {
+  const torneio = await prisma.torneio.findUnique({
+    where: { id: torneioId },
+    select: { criadorId: true, finalizado: true, _count: { select: { partidas: true } } },
+  });
+  if (!torneio) throw new NotFoundError("Torneio não encontrado");
+
+  const participante = await prisma.participante.findUnique({
+    where: { id: participanteId },
+    select: { torneioId: true, userId: true },
+  });
+  if (!participante || participante.torneioId !== torneioId) {
+    throw new NotFoundError("Participante não encontrado");
+  }
+
+  const isSelf = participante.userId === actor.userId;
+  if (participante.userId === torneio.criadorId) {
+    throw new RuleViolationError("Não é possível remover o líder do torneio");
+  }
+  if (torneio.criadorId !== actor.userId && !isSelf) throw new ForbiddenError("Sem permissão");
+  if (isSelf && torneio._count.partidas > 0 && !torneio.finalizado) {
+    throw new RuleViolationError(
+      "Não é possível sair com confrontos gerados. Aguarde excluir confrontos ou finalizar.",
+    );
+  }
+
+  await prisma.participante.deleteMany({ where: { id: participanteId } });
 }

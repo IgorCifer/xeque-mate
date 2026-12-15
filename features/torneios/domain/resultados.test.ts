@@ -5,7 +5,7 @@ import {
   resultadoChangeDelta,
   type Papel,
   type ParticipanteStats,
-} from "./match-results";
+} from "./resultados";
 
 const { WHITE_WIN, BLACK_WIN, DRAW } = ResultadoPartida;
 
@@ -57,14 +57,12 @@ describe("deltaFromResultado", () => {
   });
 
   it("bye (WHITE_WIN sem pretas) vale uma vitória, igual ao crédito dado ao criar a rodada", () => {
-    // POST /rodadas credita o bye com pontos +1, vitorias +1, partidas +1.
     expect(deltaFromResultado(WHITE_WIN, "WHITE")).toEqual(stats(1, 1, 0, 0, 1));
   });
 });
 
 describe("resultadoChangeDelta", () => {
   it.each<[ResultadoPartida | null, ResultadoPartida, ParticipanteStats, ParticipanteStats]>([
-    // anterior, novo, delta das brancas, delta das pretas
     [null, WHITE_WIN, VITORIA, DERROTA],
     [null, DRAW, EMPATE, EMPATE],
     [WHITE_WIN, DRAW, stats(-0.5, -1, 0, 1, 0), stats(0.5, 0, -1, 1, 0)],

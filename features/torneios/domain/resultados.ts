@@ -10,10 +10,6 @@ export type ParticipanteStats = {
   partidas: number;
 };
 
-/**
- * Quanto um resultado soma às estatísticas de um jogador. Sem resultado,
- * não soma nada. O bye é gravado como WHITE_WIN sem pretas.
- */
 export function deltaFromResultado(
   resultado: ResultadoPartida | null | undefined,
   papel: Papel
@@ -46,10 +42,6 @@ export function deltaFromResultado(
   };
 }
 
-/**
- * Incremento a aplicar nas estatísticas quando o resultado de uma partida
- * muda de `anterior` para `novo`: desfaz o anterior e aplica o novo.
- */
 export function resultadoChangeDelta(
   anterior: ResultadoPartida | null | undefined,
   novo: ResultadoPartida | null | undefined,
