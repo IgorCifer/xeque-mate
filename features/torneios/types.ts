@@ -1,6 +1,7 @@
 import type { ActionResult } from "@/lib/actions";
 import type { ResultadoPartida } from "@/app/generated/prisma2/enums";
 import type { UnlockedAchievement } from "@/features/conquistas/types";
+import type { Formato } from "./domain/formatos";
 import type { Modo } from "./domain/modos";
 
 export type ConviteDTO = {
@@ -48,6 +49,7 @@ export type TorneioDTO = {
   nome: string;
   data: Date;
   modo: string;
+  formato: Formato;
   descricao: string | null;
   finalizado: boolean;
   criadorId: string;

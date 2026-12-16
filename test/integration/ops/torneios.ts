@@ -1,4 +1,4 @@
-import type { ResultadoPartida } from "@/app/generated/prisma2/client";
+import type { FormatoTorneio, ResultadoPartida } from "@/app/generated/prisma2/client";
 import {
   acceptConvite,
   createTorneio,
@@ -8,10 +8,14 @@ import {
 } from "@/features/torneios/dal";
 import { createUser, createUsers, type TestUser } from "../users";
 
-export async function criarTorneio(user: TestUser, nome = "Torneio de teste") {
+export async function criarTorneio(
+  user: TestUser,
+  nome = "Torneio de teste",
+  formato: FormatoTorneio = "SUICO",
+) {
   return createTorneio(
     { userId: user.id },
-    { nome, data: new Date(2099, 0, 1), modo: "Blitz", descricao: null },
+    { nome, data: new Date(2099, 0, 1), modo: "Blitz", formato, descricao: null },
   );
 }
 
@@ -36,9 +40,9 @@ export async function finalizar(user: TestUser, torneioId: string) {
   return finalizeTorneio({ userId: user.id }, torneioId);
 }
 
-export async function seedTorneio(jogadores: number) {
+export async function seedTorneio(jogadores: number, formato: FormatoTorneio = "SUICO") {
   const criador = await createUser("Criador");
-  const { id: torneioId } = await criarTorneio(criador);
+  const { id: torneioId } = await criarTorneio(criador, "Torneio de teste", formato);
   const convidados = await createUsers(jogadores - 1, "Convidado");
   for (const convidado of convidados) {
     await aceitarConvite(convidado, torneioId);

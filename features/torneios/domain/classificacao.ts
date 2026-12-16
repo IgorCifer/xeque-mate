@@ -1,4 +1,5 @@
 import type { ResultadoPartida } from "@/app/generated/prisma2/enums";
+import type { Formato } from "./formatos";
 
 export type RankingParticipante = {
   id: string;
@@ -34,9 +35,9 @@ export function pontosDaPartida(resultado: ResultadoPartida, papel: Papel): numb
   return (resultado === "WHITE_WIN") === (papel === "WHITE") ? 1 : 0;
 }
 
-export function compareTournamentRanking(a: Ordenavel, b: Ordenavel): number {
+export function compareTournamentRanking(a: Ordenavel, b: Ordenavel, formato: Formato = "SUICO"): number {
   if (b.pontos !== a.pontos) return b.pontos - a.pontos;
-  if (b.buchholz !== a.buchholz) return b.buchholz - a.buchholz;
+  if (formato === "SUICO" && b.buchholz !== a.buchholz) return b.buchholz - a.buchholz;
   if (b.sonnebornBerger !== a.sonnebornBerger) return b.sonnebornBerger - a.sonnebornBerger;
   return b.vitorias - a.vitorias;
 }
@@ -57,6 +58,7 @@ function registrar(placar: Placar | undefined, pontos: number) {
 export function rankTournament<T extends RankingParticipante>(
   participantes: readonly T[],
   partidas: readonly RankingPartida[],
+  formato: Formato = "SUICO",
 ): Classificado<T>[] {
   const placares = new Map(participantes.map((p) => [p.id, placarZerado()]));
   for (const partida of partidas) {
@@ -87,11 +89,11 @@ export function rankTournament<T extends RankingParticipante>(
       ...(placares.get(p.id) ?? placarZerado()),
       ...(desempates.get(p.id) ?? { buchholz: 0, sonnebornBerger: 0 }),
     }))
-    .sort(compareTournamentRanking);
+    .sort((a, b) => compareTournamentRanking(a, b, formato));
 
   let posicao = 0;
   return ordenados.map((p, i) => {
-    if (i === 0 || compareTournamentRanking(ordenados[i - 1], p) !== 0) posicao = i + 1;
+    if (i === 0 || compareTournamentRanking(ordenados[i - 1], p, formato) !== 0) posicao = i + 1;
     return { ...p, posicao };
   });
 }

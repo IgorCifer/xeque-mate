@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { formatDataExtenso } from "../domain/data";
+import { NOMES_DOS_FORMATOS } from "../domain/formatos";
 import { imagemDoModo } from "../domain/modos";
 import type { PartidaDTO, ParticipanteDTO, TorneioDTO } from "../types";
 import { ClassificacaoTable } from "./classificacao-table";
@@ -120,6 +121,9 @@ export function TorneioDetalhes({ torneio, userId }: TorneioDetalhesProps) {
                 <span className="font-semibold">Modo:</span> {torneio.modo}
               </p>
               <p>
+                <span className="font-semibold">Formato:</span> {NOMES_DOS_FORMATOS[torneio.formato]}
+              </p>
+              <p>
                 <span className="font-semibold">Data:</span> {formatDataExtenso(torneio.data)}
               </p>
               {torneio.descricao && (
@@ -136,6 +140,7 @@ export function TorneioDetalhes({ torneio, userId }: TorneioDetalhesProps) {
         {isCriador && (
           <GerarRodadaButton
             torneioId={torneio.id}
+            formato={torneio.formato}
             finalizado={torneio.finalizado}
             rodadaAtual={torneio.rodadas.at(-1)?.rodada ?? 0}
             resultadosPendentes={torneio.rodadas.some((r) => r.partidas.some((p) => !p.resultado))}
@@ -159,7 +164,7 @@ export function TorneioDetalhes({ torneio, userId }: TorneioDetalhesProps) {
                 Classificação do torneio com os critérios de desempate
               </DialogDescription>
             </DialogHeader>
-            <ClassificacaoTable classificacao={torneio.classificacao} />
+            <ClassificacaoTable classificacao={torneio.classificacao} formato={torneio.formato} />
           </DialogContent>
         </Dialog>
       </section>

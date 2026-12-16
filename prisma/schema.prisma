@@ -127,6 +127,7 @@ model Torneio {
   nome      String
   data      DateTime
   modo      String
+  formato   FormatoTorneio @default(SUICO)
   descricao String?
   finalizado Boolean @default(false)
   criadorId String
@@ -157,6 +158,11 @@ model Participante {
   @@index([torneioId])
   @@index([userId])
   @@map("participante")
+}
+
+enum FormatoTorneio {
+  SUICO
+  TODOS_CONTRA_TODOS
 }
 
 enum ResultadoPartida {

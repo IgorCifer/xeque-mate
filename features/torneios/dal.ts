@@ -8,10 +8,11 @@ import type { UnlockedAchievement } from "@/features/conquistas/types";
 import { ResultadoPartida } from "@/app/generated/prisma2/enums";
 import { rankTournament } from "./domain/classificacao";
 import { formatDataInput } from "./domain/data";
+import type { Formato } from "./domain/formatos";
 import { LIMITE_TORNEIOS_CRIADOS, LIMITE_TORNEIOS_PARTICIPANDO } from "./domain/limites";
 import { normalizarModo } from "./domain/modos";
-import { parearProximaRodada } from "./domain/pareamento";
-import type { TorneioInput } from "./schemas";
+import { gerarTodosContraTodos, parearProximaRodada, type PartidaGerada } from "./domain/pareamento";
+import type { NovoTorneioInput, TorneioInput } from "./schemas";
 import type {
   ConviteDTO,
   ParticipanteDTO,
@@ -80,6 +81,7 @@ export async function getTorneio(_actor: Actor, torneioId: string): Promise<Torn
       nome: true,
       data: true,
       modo: true,
+      formato: true,
       descricao: true,
       finalizado: true,
       criadorId: true,
@@ -126,6 +128,7 @@ export async function getTorneio(_actor: Actor, torneioId: string): Promise<Torn
   const classificacao = rankTournament(
     torneio.participantes.map((p) => ({ id: p.id })),
     torneio.partidas,
+    torneio.formato,
   ).map((p) => ({ ...participante(p.id), ...p }));
 
   return {
@@ -133,6 +136,7 @@ export async function getTorneio(_actor: Actor, torneioId: string): Promise<Torn
     nome: torneio.nome,
     data: torneio.data,
     modo: torneio.modo,
+    formato: torneio.formato,
     descricao: torneio.descricao,
     finalizado: torneio.finalizado,
     criadorId: torneio.criadorId,
@@ -181,7 +185,34 @@ async function travarTorneio(tx: Db, torneioId: string) {
   await tx.$queryRaw`SELECT 1 FROM "torneio" WHERE "id" = ${torneioId} FOR UPDATE`;
 }
 
-export async function generateRodada(actor: Actor, torneioId: string): Promise<number> {
+function proximasPartidas(torneio: {
+  formato: Formato;
+  participantes: { id: string }[];
+  partidas: { rodada: number; whiteId: string; blackId: string | null; resultado: ResultadoPartida | null }[];
+}): PartidaGerada[] {
+  if (torneio.formato === "TODOS_CONTRA_TODOS") {
+    if (torneio.partidas.length > 0) {
+      throw new ConflictError("Todas as rodadas do torneio já foram geradas");
+    }
+    return gerarTodosContraTodos(torneio.participantes.map((p) => p.id));
+  }
+
+  const pendente = torneio.partidas.find((partida) => !partida.resultado);
+  if (pendente) {
+    throw new RuleViolationError(
+      `Lance todos os resultados da rodada ${pendente.rodada} antes de gerar a próxima`,
+    );
+  }
+
+  const classificacao = rankTournament(torneio.participantes, torneio.partidas).map((p) => p.id);
+  const geradas = parearProximaRodada(classificacao, torneio.partidas);
+  if (!geradas) {
+    throw new RuleViolationError("Não há mais confrontos possíveis sem repetir adversário ou bye");
+  }
+  return geradas;
+}
+
+export async function generateRodada(actor: Actor, torneioId: string): Promise<number[]> {
   return prisma.$transaction(async (tx) => {
     await travarTorneio(tx, torneioId);
     const torneio = await tx.torneio.findUnique({
@@ -189,6 +220,7 @@ export async function generateRodada(actor: Actor, torneioId: string): Promise<n
       select: {
         criadorId: true,
         finalizado: true,
+        formato: true,
         participantes: { select: { id: true } },
         partidas: { select: { rodada: true, whiteId: true, blackId: true, resultado: true } },
       },
@@ -204,19 +236,7 @@ export async function generateRodada(actor: Actor, torneioId: string): Promise<n
       throw new RuleViolationError("É necessário ao menos 2 participantes");
     }
 
-    const pendente = torneio.partidas.find((partida) => !partida.resultado);
-    if (pendente) {
-      throw new RuleViolationError(
-        `Lance todos os resultados da rodada ${pendente.rodada} antes de gerar a próxima`,
-      );
-    }
-
-    const classificacao = rankTournament(torneio.participantes, torneio.partidas).map((p) => p.id);
-    const geradas = parearProximaRodada(classificacao, torneio.partidas);
-    if (!geradas) {
-      throw new RuleViolationError("Não há mais confrontos possíveis sem repetir adversário ou bye");
-    }
-
+    const geradas = proximasPartidas(torneio);
     await tx.partida.createMany({
       data: geradas.map((partida) => ({
         torneioId,
@@ -227,7 +247,7 @@ export async function generateRodada(actor: Actor, torneioId: string): Promise<n
       })),
     });
 
-    return geradas[0].rodada;
+    return [...new Set(geradas.map((partida) => partida.rodada))];
   });
 }
 
@@ -375,7 +395,7 @@ export async function listTorneios(actor: Actor): Promise<TorneiosDTO> {
 
 export async function createTorneio(
   actor: Actor,
-  input: TorneioInput,
+  input: NovoTorneioInput,
 ): Promise<{ id: string; achievements: UnlockedAchievement[] }> {
   const userId = actor.userId;
   const { id } = await prisma.$transaction(async (tx) => {
@@ -389,6 +409,7 @@ export async function createTorneio(
         nome: input.nome,
         data: input.data,
         modo: input.modo,
+        formato: input.formato,
         descricao: input.descricao,
         criadorId: userId,
         participantes: { create: { userId } },

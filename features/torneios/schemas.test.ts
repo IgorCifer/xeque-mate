@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   acceptConviteSchema,
+  createTorneioSchema,
   generateRodadaSchema,
   removeParticipanteSchema,
   updateResultadoSchema,
@@ -80,6 +81,29 @@ describe("updateTorneioSchema", () => {
 
   it("recusa id que não é UUID", () => {
     expect(erros({ ...valido, torneioId: "nao-e-uuid" })).toEqual({ torneioId: "ID do torneio inválido" });
+  });
+});
+
+describe("createTorneioSchema", () => {
+  const valido = { nome: "Torneio de teste", data: "2099-06-20", modo: "Blitz", descricao: "" };
+
+  it.each(["SUICO", "TODOS_CONTRA_TODOS"])("aceita o formato %s", (formato) => {
+    expect(createTorneioSchema.parse({ ...valido, formato }).formato).toBe(formato);
+  });
+
+  it.each([undefined, "", "ELIMINATORIA"])("recusa o formato %s", (formato) => {
+    const result = createTorneioSchema.safeParse({ ...valido, formato });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error.issues.map((issue) => [issue.path[0], issue.message])).toEqual([
+      ["formato", "Escolha um formato"],
+    ]);
+  });
+
+  it("o formato não muda na edição", () => {
+    expect(updateTorneioSchema.parse({ ...valido, torneioId, formato: "TODOS_CONTRA_TODOS" })).not.toHaveProperty(
+      "formato",
+    );
   });
 });
 
