@@ -38,7 +38,9 @@ export async function calculateUserProgress(userId: string, db: Db = prisma): Pr
         select: {
           formato: true,
           participantes: { select: { id: true } },
-          partidas: { select: { whiteId: true, blackId: true, resultado: true } },
+          partidas: {
+            select: { rodada: true, whiteId: true, blackId: true, resultado: true, vencedorDesempateId: true },
+          },
         },
       },
     },

@@ -32,8 +32,9 @@ export async function lancarResultado(
   torneioId: string,
   partidaId: string,
   resultado: ResultadoPartida,
+  vencedorDesempateId: string | null = null,
 ) {
-  return updateResultado({ userId: user.id }, torneioId, partidaId, resultado);
+  return updateResultado({ userId: user.id }, torneioId, partidaId, resultado, vencedorDesempateId);
 }
 
 export async function finalizar(user: TestUser, torneioId: string) {

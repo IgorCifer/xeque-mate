@@ -15,7 +15,7 @@ const partida = (
   whiteId: string,
   blackId: string | null,
   resultado: ResultadoPartida | null,
-): RankingPartida => ({ whiteId, blackId, resultado });
+): RankingPartida => ({ rodada: 1, whiteId, blackId, resultado, vencedorDesempateId: null });
 
 const ids = (classificados: readonly { id: string }[]) => classificados.map((c) => c.id);
 const posicoes = (classificados: readonly { posicao: number }[]) => classificados.map((c) => c.posicao);

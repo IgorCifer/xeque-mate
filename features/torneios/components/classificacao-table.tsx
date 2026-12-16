@@ -18,19 +18,20 @@ export function ClassificacaoTable({
   formato: Formato;
 }) {
   const suico = formato === "SUICO";
+  const eliminatoria = formato === "ELIMINATORIA";
   return (
     <Table className="text-white">
       <TableHeader>
         <TableRow className="border-white/10 hover:bg-transparent">
           <TableHead className="text-center text-white/80">#</TableHead>
           <TableHead className="text-white/80">Nome</TableHead>
-          <TableHead className="text-center text-white/80">Pontos</TableHead>
+          {!eliminatoria && <TableHead className="text-center text-white/80">Pontos</TableHead>}
           <TableHead className="text-center text-white/80">Partidas Jogadas</TableHead>
           <TableHead className="text-center text-white/80">Vitórias</TableHead>
           <TableHead className="text-center text-white/80">Derrotas</TableHead>
           <TableHead className="text-center text-white/80">Empates</TableHead>
           {suico && <TableHead className="text-center text-white/80">Buchholz</TableHead>}
-          <TableHead className="text-center text-white/80">SB</TableHead>
+          {!eliminatoria && <TableHead className="text-center text-white/80">SB</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -40,13 +41,13 @@ export function ClassificacaoTable({
             <TableCell className="font-semibold">
               <Jogador participante={p} />
             </TableCell>
-            <TableCell className="text-center">{p.pontos}</TableCell>
+            {!eliminatoria && <TableCell className="text-center">{p.pontos}</TableCell>}
             <TableCell className="text-center">{p.partidas}</TableCell>
             <TableCell className="text-center">{p.vitorias}</TableCell>
             <TableCell className="text-center">{p.derrotas}</TableCell>
             <TableCell className="text-center">{p.empates}</TableCell>
             {suico && <TableCell className="text-center">{p.buchholz}</TableCell>}
-            <TableCell className="text-center">{p.sonnebornBerger}</TableCell>
+            {!eliminatoria && <TableCell className="text-center">{p.sonnebornBerger}</TableCell>}
           </TableRow>
         ))}
       </TableBody>

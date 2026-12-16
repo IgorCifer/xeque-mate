@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { formatDataExtenso } from "../domain/data";
 import { NOMES_DOS_FORMATOS } from "../domain/formatos";
+import { estadoDaGeracao, nomeDaRodada, totalDeFases } from "../domain/rodadas";
 import { imagemDoModo } from "../domain/modos";
 import type { PartidaDTO, ParticipanteDTO, TorneioDTO } from "../types";
 import { ClassificacaoTable } from "./classificacao-table";
@@ -46,8 +47,10 @@ function descricaoDoResultado(partida: PartidaDTO) {
       return `Vitória: ${partida.white.nome}`;
     case "BLACK_WIN":
       return `Vitória: ${partida.black?.nome ?? "Pretas"}`;
-    case "DRAW":
-      return "Empate";
+    case "DRAW": {
+      const vencedor = [partida.white, partida.black].find((p) => p?.id === partida.vencedorDesempateId);
+      return vencedor ? `Empate, avança ${vencedor.nome} no desempate` : "Empate";
+    }
     default:
       return "Pendente";
   }
@@ -78,7 +81,9 @@ function ParticipanteItem({
         <RemoverParticipanteButton
           torneioId={torneio.id}
           participante={participante}
-          disabled={torneio.finalizado}
+          disabled={
+            torneio.finalizado || (torneio.formato === "ELIMINATORIA" && torneio.rodadas.length > 0)
+          }
         />
       )}
     </li>
@@ -88,6 +93,18 @@ function ParticipanteItem({
 export function TorneioDetalhes({ torneio, userId }: TorneioDetalhesProps) {
   const isCriador = userId === torneio.criadorId;
   const temConfrontos = torneio.rodadas.length > 0;
+  const eliminatoria = torneio.formato === "ELIMINATORIA";
+  const rodadaAtual = torneio.rodadas.at(-1)?.rodada ?? 0;
+  const fases = totalDeFases(torneio.participantes.length, rodadaAtual);
+  const geracao = estadoDaGeracao({
+    formato: torneio.formato,
+    finalizado: torneio.finalizado,
+    rodadaAtual,
+    resultadosPendentes: torneio.rodadas.some((r) =>
+      r.partidas.some((p) => !p.resultado || (eliminatoria && p.resultado === "DRAW" && !p.vencedorDesempateId)),
+    ),
+    totalFases: fases,
+  });
   const status = statusDoTorneio(torneio);
   const lider = torneio.participantes.find((p) => p.userId === torneio.criadorId);
   const demais = torneio.participantes.filter((p) => p.userId !== torneio.criadorId);
@@ -138,13 +155,7 @@ export function TorneioDetalhes({ torneio, userId }: TorneioDetalhesProps) {
 
       <section className="flex flex-col gap-3 sm:flex-row">
         {isCriador && (
-          <GerarRodadaButton
-            torneioId={torneio.id}
-            formato={torneio.formato}
-            finalizado={torneio.finalizado}
-            rodadaAtual={torneio.rodadas.at(-1)?.rodada ?? 0}
-            resultadosPendentes={torneio.rodadas.some((r) => r.partidas.some((p) => !p.resultado))}
-          />
+          <GerarRodadaButton torneioId={torneio.id} {...geracao} />
         )}
         <Dialog>
           <DialogTrigger asChild>
@@ -185,7 +196,7 @@ export function TorneioDetalhes({ torneio, userId }: TorneioDetalhesProps) {
           <h2 className="text-xl font-bold">Confrontos</h2>
           {torneio.rodadas.map((rodada) => (
             <div key={rodada.rodada} className="flex flex-col gap-3 rounded-xl border border-white/10 p-4">
-              <span className="font-semibold">Rodada {rodada.rodada}</span>
+              <span className="font-semibold">{nomeDaRodada(torneio.formato, rodada.rodada, fases).nome}</span>
               <div className="flex flex-col gap-2">
                 {rodada.partidas.map((partida) => (
                   <div
@@ -207,7 +218,12 @@ export function TorneioDetalhes({ torneio, userId }: TorneioDetalhesProps) {
                       <span className="text-xs text-gray-300">{descricaoDoResultado(partida)}</span>
                     </div>
                     {partida.black && isCriador && (
-                      <ResultadoSelect torneioId={torneio.id} partida={partida} disabled={torneio.finalizado} />
+                      <ResultadoSelect
+                        torneioId={torneio.id}
+                        partida={partida}
+                        eliminatoria={eliminatoria}
+                        disabled={torneio.finalizado || (eliminatoria && rodada.rodada < rodadaAtual)}
+                      />
                     )}
                   </div>
                 ))}

@@ -153,6 +153,7 @@ model Participante {
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   partidasBrancas Partida[] @relation("PartidaWhite")
   partidasPretas  Partida[] @relation("PartidaBlack")
+  desempatesVencidos Partida[] @relation("PartidaVencedorDesempate")
 
   @@unique([torneioId, userId])
   @@index([torneioId])
@@ -163,6 +164,7 @@ model Participante {
 enum FormatoTorneio {
   SUICO
   TODOS_CONTRA_TODOS
+  ELIMINATORIA
 }
 
 enum ResultadoPartida {
@@ -175,15 +177,18 @@ model Partida {
   id        String            @id @default(uuid())
   torneioId String
   rodada    Int
+  mesa      Int?
   whiteId   String
   blackId   String?
   resultado ResultadoPartida?
+  vencedorDesempateId String?
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
 
   torneio Torneio @relation(fields: [torneioId], references: [id], onDelete: Cascade)
   white   Participante @relation("PartidaWhite", fields: [whiteId], references: [id], onDelete: Cascade)
   black   Participante? @relation("PartidaBlack", fields: [blackId], references: [id], onDelete: Cascade)
+  vencedorDesempate Participante? @relation("PartidaVencedorDesempate", fields: [vencedorDesempateId], references: [id], onDelete: SetNull)
 
   @@index([torneioId])
   @@index([rodada])

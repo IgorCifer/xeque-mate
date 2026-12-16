@@ -106,12 +106,19 @@ export async function updateResultadoAction(
   torneioId: string,
   partidaId: string,
   resultado: string,
+  vencedorDesempateId: string | null = null,
 ): Promise<ActionState> {
   const actor = await requireActor();
-  const parsed = updateResultadoSchema.safeParse({ torneioId, partidaId, resultado });
+  const parsed = updateResultadoSchema.safeParse({ torneioId, partidaId, resultado, vencedorDesempateId });
   if (!parsed.success) return primeiroErro(parsed.error);
   try {
-    await updateResultado(actor, parsed.data.torneioId, parsed.data.partidaId, parsed.data.resultado);
+    await updateResultado(
+      actor,
+      parsed.data.torneioId,
+      parsed.data.partidaId,
+      parsed.data.resultado,
+      parsed.data.vencedorDesempateId,
+    );
   } catch (error) {
     return toActionError(error);
   }

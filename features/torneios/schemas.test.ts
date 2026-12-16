@@ -87,11 +87,11 @@ describe("updateTorneioSchema", () => {
 describe("createTorneioSchema", () => {
   const valido = { nome: "Torneio de teste", data: "2099-06-20", modo: "Blitz", descricao: "" };
 
-  it.each(["SUICO", "TODOS_CONTRA_TODOS"])("aceita o formato %s", (formato) => {
+  it.each(["SUICO", "TODOS_CONTRA_TODOS", "ELIMINATORIA"])("aceita o formato %s", (formato) => {
     expect(createTorneioSchema.parse({ ...valido, formato }).formato).toBe(formato);
   });
 
-  it.each([undefined, "", "ELIMINATORIA"])("recusa o formato %s", (formato) => {
+  it.each([undefined, "", "MATA_MATA"])("recusa o formato %s", (formato) => {
     const result = createTorneioSchema.safeParse({ ...valido, formato });
     expect(result.success).toBe(false);
     if (result.success) return;
@@ -128,6 +128,24 @@ describe("updateResultadoSchema", () => {
     expect(result.success).toBe(false);
     if (result.success) return;
     expect(result.error.issues[0].message).toBe("Resultado inválido");
+  });
+});
+
+describe("updateResultadoSchema com desempate", () => {
+  const partidaId = "6c1f9d0a-3e8f-4d66-8b5e-2c3d4e5f6071";
+  const participanteId = "7d2fae1b-4f90-4e77-9c6f-3d4e5f607182";
+
+  it("o desempate é opcional e vira null quando falta", () => {
+    expect(updateResultadoSchema.parse({ torneioId, partidaId, resultado: "DRAW" }).vencedorDesempateId).toBeNull();
+    expect(
+      updateResultadoSchema.parse({ torneioId, partidaId, resultado: "DRAW", vencedorDesempateId: participanteId })
+        .vencedorDesempateId,
+    ).toBe(participanteId);
+  });
+
+  it("recusa desempate que não é UUID", () => {
+    const result = updateResultadoSchema.safeParse({ torneioId, partidaId, resultado: "DRAW", vencedorDesempateId: "x" });
+    expect(result.success).toBe(false);
   });
 });
 

@@ -24,6 +24,7 @@ export type ParticipanteDTO = {
 export type PartidaDTO = {
   id: string;
   resultado: ResultadoPartida | null;
+  vencedorDesempateId: string | null;
   white: ParticipanteDTO;
   black: ParticipanteDTO | null;
 };

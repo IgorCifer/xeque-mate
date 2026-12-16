@@ -8,6 +8,7 @@ import type { UnlockedAchievement } from "@/features/conquistas/types";
 import { ResultadoPartida } from "@/app/generated/prisma2/enums";
 import { rankTournament } from "./domain/classificacao";
 import { formatDataInput } from "./domain/data";
+import { gerarPrimeiraFase, gerarProximaFase, vencedorDaPartida } from "./domain/eliminatoria";
 import type { Formato } from "./domain/formatos";
 import { LIMITE_TORNEIOS_CRIADOS, LIMITE_TORNEIOS_PARTICIPANDO } from "./domain/limites";
 import { normalizarModo } from "./domain/modos";
@@ -94,8 +95,15 @@ export async function getTorneio(_actor: Actor, torneioId: string): Promise<Torn
         },
       },
       partidas: {
-        orderBy: [{ rodada: "asc" }, { createdAt: "asc" }],
-        select: { id: true, rodada: true, whiteId: true, blackId: true, resultado: true },
+        orderBy: [{ rodada: "asc" }, { mesa: "asc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          rodada: true,
+          whiteId: true,
+          blackId: true,
+          resultado: true,
+          vencedorDesempateId: true,
+        },
       },
     },
   });
@@ -120,6 +128,7 @@ export async function getTorneio(_actor: Actor, torneioId: string): Promise<Torn
     rodada.partidas.push({
       id: partida.id,
       resultado: partida.resultado,
+      vencedorDesempateId: partida.vencedorDesempateId,
       white: participante(partida.whiteId),
       black: partida.blackId ? participante(partida.blackId) : null,
     });
@@ -188,7 +197,14 @@ async function travarTorneio(tx: Db, torneioId: string) {
 function proximasPartidas(torneio: {
   formato: Formato;
   participantes: { id: string }[];
-  partidas: { rodada: number; whiteId: string; blackId: string | null; resultado: ResultadoPartida | null }[];
+  partidas: {
+    rodada: number;
+    mesa: number | null;
+    whiteId: string;
+    blackId: string | null;
+    resultado: ResultadoPartida | null;
+    vencedorDesempateId: string | null;
+  }[];
 }): PartidaGerada[] {
   if (torneio.formato === "TODOS_CONTRA_TODOS") {
     if (torneio.partidas.length > 0) {
@@ -197,11 +213,20 @@ function proximasPartidas(torneio: {
     return gerarTodosContraTodos(torneio.participantes.map((p) => p.id));
   }
 
-  const pendente = torneio.partidas.find((partida) => !partida.resultado);
+  const pendente = torneio.partidas.find(
+    (partida) => !partida.resultado || (torneio.formato === "ELIMINATORIA" && !vencedorDaPartida(partida)),
+  );
   if (pendente) {
     throw new RuleViolationError(
       `Lance todos os resultados da rodada ${pendente.rodada} antes de gerar a próxima`,
     );
+  }
+
+  if (torneio.formato === "ELIMINATORIA") {
+    if (torneio.partidas.length === 0) return gerarPrimeiraFase(torneio.participantes.map((p) => p.id));
+    const proxima = gerarProximaFase(torneio.partidas);
+    if (!proxima) throw new ConflictError("A final já foi disputada: finalize o torneio");
+    return proxima;
   }
 
   const classificacao = rankTournament(torneio.participantes, torneio.partidas).map((p) => p.id);
@@ -222,7 +247,16 @@ export async function generateRodada(actor: Actor, torneioId: string): Promise<n
         finalizado: true,
         formato: true,
         participantes: { select: { id: true } },
-        partidas: { select: { rodada: true, whiteId: true, blackId: true, resultado: true } },
+        partidas: {
+          select: {
+            rodada: true,
+            mesa: true,
+            whiteId: true,
+            blackId: true,
+            resultado: true,
+            vencedorDesempateId: true,
+          },
+        },
       },
     });
     if (!torneio) throw new NotFoundError("Torneio não encontrado");
@@ -237,14 +271,20 @@ export async function generateRodada(actor: Actor, torneioId: string): Promise<n
     }
 
     const geradas = proximasPartidas(torneio);
+    const mesas = new Map<number, number>();
     await tx.partida.createMany({
-      data: geradas.map((partida) => ({
-        torneioId,
-        rodada: partida.rodada,
-        whiteId: partida.whiteId,
-        blackId: partida.blackId,
-        resultado: partida.blackId ? null : ResultadoPartida.WHITE_WIN,
-      })),
+      data: geradas.map((partida) => {
+        const mesa = (mesas.get(partida.rodada) ?? 0) + 1;
+        mesas.set(partida.rodada, mesa);
+        return {
+          torneioId,
+          rodada: partida.rodada,
+          mesa,
+          whiteId: partida.whiteId,
+          blackId: partida.blackId,
+          resultado: partida.blackId ? null : ResultadoPartida.WHITE_WIN,
+        };
+      }),
     });
 
     return [...new Set(geradas.map((partida) => partida.rodada))];
@@ -275,6 +315,7 @@ export async function updateResultado(
   torneioId: string,
   partidaId: string,
   resultado: ResultadoPartida,
+  vencedorDesempateId: string | null = null,
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await travarTorneio(tx, torneioId);
@@ -282,7 +323,10 @@ export async function updateResultado(
       where: { id: partidaId },
       select: {
         torneioId: true,
-        torneio: { select: { criadorId: true, finalizado: true } },
+        rodada: true,
+        whiteId: true,
+        blackId: true,
+        torneio: { select: { criadorId: true, finalizado: true, formato: true } },
       },
     });
     if (!partida || partida.torneioId !== torneioId) throw new NotFoundError("Partida não encontrada");
@@ -293,14 +337,29 @@ export async function updateResultado(
       throw new ConflictError("Torneio finalizado: não é possível alterar resultados");
     }
 
-    await tx.partida.update({ where: { id: partidaId }, data: { resultado } });
+    const eliminatoria = partida.torneio.formato === "ELIMINATORIA";
+    if (eliminatoria) {
+      const seguinte = await tx.partida.count({ where: { torneioId, rodada: { gt: partida.rodada } } });
+      if (seguinte > 0) {
+        throw new ConflictError("Na eliminatória, o resultado só muda antes de gerar a rodada seguinte");
+      }
+    }
+    const desempate = eliminatoria && resultado === ResultadoPartida.DRAW;
+    if (desempate && vencedorDesempateId !== partida.whiteId && vencedorDesempateId !== partida.blackId) {
+      throw new RuleViolationError("Informe quem avançou no desempate");
+    }
+
+    await tx.partida.update({
+      where: { id: partidaId },
+      data: { resultado, vencedorDesempateId: desempate ? vencedorDesempateId : null },
+    });
   });
 }
 
 export async function removeParticipante(actor: Actor, torneioId: string, participanteId: string): Promise<void> {
   const torneio = await prisma.torneio.findUnique({
     where: { id: torneioId },
-    select: { criadorId: true, finalizado: true, _count: { select: { partidas: true } } },
+    select: { criadorId: true, finalizado: true, formato: true, _count: { select: { partidas: true } } },
   });
   if (!torneio) throw new NotFoundError("Torneio não encontrado");
 
@@ -321,6 +380,9 @@ export async function removeParticipante(actor: Actor, torneioId: string, partic
     throw new RuleViolationError(
       "Não é possível sair com confrontos gerados. Aguarde excluir confrontos ou finalizar.",
     );
+  }
+  if (torneio.formato === "ELIMINATORIA" && torneio._count.partidas > 0 && !torneio.finalizado) {
+    throw new RuleViolationError("Na eliminatória, não é possível remover participante com confrontos gerados");
   }
 
   await prisma.participante.deleteMany({ where: { id: participanteId } });

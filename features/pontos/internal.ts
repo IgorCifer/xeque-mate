@@ -17,7 +17,7 @@ export async function awardTournamentPoints(
       await db.participante.findMany({ where: { torneioId } }),
       await db.partida.findMany({
         where: { torneioId },
-        select: { whiteId: true, blackId: true, resultado: true },
+        select: { rodada: true, whiteId: true, blackId: true, resultado: true, vencedorDesempateId: true },
       }),
       formato,
     );
