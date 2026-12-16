@@ -1,4 +1,5 @@
 import type { ResultadoPartida } from "@/app/generated/prisma2/enums";
+import { posicoesNaEliminatoria } from "./eliminatoria";
 import type { Formato } from "./formatos";
 
 export type RankingParticipante = {
@@ -6,9 +7,11 @@ export type RankingParticipante = {
 };
 
 export type RankingPartida = {
+  rodada: number;
   whiteId: string;
   blackId: string | null;
   resultado: ResultadoPartida | null;
+  vencedorDesempateId: string | null;
 };
 
 export type Papel = "WHITE" | "BLACK";
@@ -83,13 +86,23 @@ export function rankTournament<T extends RankingParticipante>(
     somar(partida.blackId, partida.whiteId, pontosDaPartida(partida.resultado, "BLACK"));
   }
 
-  const ordenados = participantes
-    .map((p) => ({
-      ...p,
-      ...(placares.get(p.id) ?? placarZerado()),
-      ...(desempates.get(p.id) ?? { buchholz: 0, sonnebornBerger: 0 }),
-    }))
-    .sort((a, b) => compareTournamentRanking(a, b, formato));
+  const classificados = participantes.map((p) => ({
+    ...p,
+    ...(placares.get(p.id) ?? placarZerado()),
+    ...(desempates.get(p.id) ?? { buchholz: 0, sonnebornBerger: 0 }),
+  }));
+
+  if (formato === "ELIMINATORIA") {
+    const posicoes = posicoesNaEliminatoria(
+      participantes.map((p) => p.id),
+      partidas,
+    );
+    return classificados
+      .map((p) => ({ ...p, posicao: posicoes.get(p.id) ?? 1 }))
+      .sort((a, b) => a.posicao - b.posicao || b.vitorias - a.vitorias);
+  }
+
+  const ordenados = classificados.sort((a, b) => compareTournamentRanking(a, b, formato));
 
   let posicao = 0;
   return ordenados.map((p, i) => {

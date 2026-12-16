@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import prisma from "@/lib/prisma";
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from "@/lib/errors";
-import { createUser, createUsers } from "@/test/integration/users";
+import { createUser, createUsers, type TestUser } from "@/test/integration/users";
 import {
   criarTorneio,
   finalizar,
@@ -495,6 +495,134 @@ describe("todos contra todos", () => {
     expect(demais.map((c) => [c.posicao, c.pontos])).toEqual([[2, 1.5], [2, 1.5]]);
     expect(demais.map((c) => c.userId).sort()).toEqual(convidados.map((c) => c.id).sort());
     expect(await prisma.pointsHistory.count({ where: { referenceId: torneioId } })).toBe(3);
+  });
+});
+
+describe("eliminatória", () => {
+  async function fase(torneioId: string, rodada: number) {
+    return prisma.partida.findMany({ where: { torneioId, rodada }, orderBy: { mesa: "asc" } });
+  }
+
+  async function brancasVencem(criador: TestUser, torneioId: string, rodada: number) {
+    for (const partida of await fase(torneioId, rodada)) {
+      if (partida.blackId) await lancarResultado(criador, torneioId, partida.id, "WHITE_WIN");
+    }
+  }
+
+  it("completa a primeira fase com byes até a potência de 2, numerando as mesas", async () => {
+    const { criador, torneioId } = await seedTorneio(5, "ELIMINATORIA");
+
+    expect(await gerarRodada(criador, torneioId)).toEqual([1]);
+
+    const primeira = await fase(torneioId, 1);
+    expect(primeira.map((p) => p.mesa)).toEqual([1, 2, 3, 4]);
+    const byes = primeira.filter((p) => !p.blackId);
+    expect(byes).toHaveLength(3);
+    expect(byes.every((p) => p.resultado === "WHITE_WIN")).toBe(true);
+  });
+
+  it("cruza os vencedores mesa a mesa e só gera a fase seguinte com todos os resultados", async () => {
+    const { criador, torneioId } = await seedTorneio(4, "ELIMINATORIA");
+    await gerarRodada(criador, torneioId);
+    const [mesa1, mesa2] = await fase(torneioId, 1);
+    await lancarResultado(criador, torneioId, mesa1.id, "BLACK_WIN");
+
+    await expect(gerarRodada(criador, torneioId)).rejects.toThrow(
+      "Lance todos os resultados da rodada 1 antes de gerar a próxima",
+    );
+
+    await lancarResultado(criador, torneioId, mesa2.id, "WHITE_WIN");
+    expect(await gerarRodada(criador, torneioId)).toEqual([2]);
+    const [final] = await fase(torneioId, 2);
+    expect([final.whiteId, final.blackId].sort()).toEqual([mesa1.blackId, mesa2.whiteId].sort());
+  });
+
+  it("empate exige quem avançou no desempate, e quem avançou segue na chave", async () => {
+    const { criador, torneioId } = await seedTorneio(4, "ELIMINATORIA");
+    await gerarRodada(criador, torneioId);
+    const [mesa1, mesa2] = await fase(torneioId, 1);
+
+    await expect(lancarResultado(criador, torneioId, mesa1.id, "DRAW")).rejects.toThrow(
+      "Informe quem avançou no desempate",
+    );
+    const deFora = mesa2.whiteId;
+    await expect(lancarResultado(criador, torneioId, mesa1.id, "DRAW", deFora)).rejects.toBeInstanceOf(
+      RuleViolationError,
+    );
+    expect((await prisma.partida.findUniqueOrThrow({ where: { id: mesa1.id } })).resultado).toBeNull();
+
+    await lancarResultado(criador, torneioId, mesa1.id, "DRAW", mesa1.blackId);
+    await lancarResultado(criador, torneioId, mesa2.id, "WHITE_WIN");
+    await gerarRodada(criador, torneioId);
+
+    const [final] = await fase(torneioId, 2);
+    expect([final.whiteId, final.blackId]).toContain(mesa1.blackId);
+    expect((await prisma.partida.findUniqueOrThrow({ where: { id: mesa1.id } })).vencedorDesempateId).toBe(
+      mesa1.blackId,
+    );
+  });
+
+  it("trocar o empate por vitória apaga o desempate, e o resultado não muda depois da fase seguinte", async () => {
+    const { criador, torneioId } = await seedTorneio(4, "ELIMINATORIA");
+    await gerarRodada(criador, torneioId);
+    const [mesa1, mesa2] = await fase(torneioId, 1);
+    await lancarResultado(criador, torneioId, mesa1.id, "DRAW", mesa1.whiteId);
+    await lancarResultado(criador, torneioId, mesa1.id, "BLACK_WIN", mesa1.whiteId);
+    expect(await prisma.partida.findUniqueOrThrow({ where: { id: mesa1.id } })).toMatchObject({
+      resultado: "BLACK_WIN",
+      vencedorDesempateId: null,
+    });
+
+    await lancarResultado(criador, torneioId, mesa2.id, "WHITE_WIN");
+    await gerarRodada(criador, torneioId);
+
+    await expect(lancarResultado(criador, torneioId, mesa1.id, "WHITE_WIN")).rejects.toThrow(
+      "Na eliminatória, o resultado só muda antes de gerar a rodada seguinte",
+    );
+    expect((await prisma.partida.findUniqueOrThrow({ where: { id: mesa1.id } })).resultado).toBe("BLACK_WIN");
+  });
+
+  it("vai até a final e premia campeão, vice, semifinalistas e quem caiu antes", async () => {
+    const { criador, torneioId } = await seedTorneio(6, "ELIMINATORIA");
+    for (let rodada = 1; rodada <= 3; rodada += 1) {
+      await gerarRodada(criador, torneioId);
+      await brancasVencem(criador, torneioId, rodada);
+    }
+
+    await expect(gerarRodada(criador, torneioId)).rejects.toThrow("A final já foi disputada: finalize o torneio");
+
+    await finalizar(criador, torneioId);
+    const [final] = await fase(torneioId, 3);
+    const campeao = await prisma.participante.findUniqueOrThrow({ where: { id: final.whiteId } });
+    const premios = await prisma.pointsHistory.findMany({ where: { referenceId: torneioId } });
+    expect(premios.map((p) => p.points).sort((a, b) => b - a)).toEqual([100, 60, 30, 30, 10, 10]);
+    expect(premios.find((p) => p.userId === campeao.userId)?.points).toBe(100);
+  });
+
+  it("não remove participante com confrontos gerados", async () => {
+    const { criador, convidados, torneioId } = await seedTorneio(3, "ELIMINATORIA");
+    await gerarRodada(criador, torneioId);
+    const participante = await prisma.participante.findFirstOrThrow({
+      where: { torneioId, userId: convidados[0].id },
+    });
+
+    await expect(removeParticipante({ userId: criador.id }, torneioId, participante.id)).rejects.toThrow(
+      "Na eliminatória, não é possível remover participante com confrontos gerados",
+    );
+    expect(await prisma.participante.count({ where: { torneioId } })).toBe(3);
+  });
+
+  it("fora da eliminatória, o desempate é ignorado", async () => {
+    const { criador, torneioId } = await seedTorneio(2);
+    await gerarRodada(criador, torneioId);
+    const partida = await partidaComDoisJogadores(torneioId);
+
+    await lancarResultado(criador, torneioId, partida.id, "DRAW", partida.whiteId);
+
+    expect(await prisma.partida.findUniqueOrThrow({ where: { id: partida.id } })).toMatchObject({
+      resultado: "DRAW",
+      vencedorDesempateId: null,
+    });
   });
 });
 

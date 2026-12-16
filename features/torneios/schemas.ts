@@ -48,6 +48,7 @@ export const updateResultadoSchema = z.object({
   torneioId: z.uuid("ID do torneio inválido"),
   partidaId: z.uuid("Partida não encontrada"),
   resultado: z.enum(["WHITE_WIN", "BLACK_WIN", "DRAW"], "Resultado inválido"),
+  vencedorDesempateId: z.uuid("Participante não encontrado").nullable().default(null),
 });
 
 export const removeParticipanteSchema = z.object({
