@@ -118,6 +118,32 @@ describe("rankTournament", () => {
   it("lista vazia devolve lista vazia", () => {
     expect(rankTournament([], [])).toEqual([]);
   });
+
+  it("no todos contra todos, desempata pelo SB sem olhar o Buchholz", () => {
+    const participantes = jogadores("P", "Q", "R", "S", "T", "X");
+    const partidas = [
+      partida("R", "P", WHITE_WIN),
+      partida("R", "X", WHITE_WIN),
+      partida("R", "T", WHITE_WIN),
+      partida("Q", "R", WHITE_WIN),
+      partida("P", "S", WHITE_WIN),
+      partida("T", "Q", WHITE_WIN),
+      partida("S", "X", WHITE_WIN),
+      partida("S", "T", WHITE_WIN),
+    ];
+    const resumo = (ranking: ReturnType<typeof rankTournament<{ id: string }>>, id: string) => {
+      const { pontos, buchholz, sonnebornBerger } = ranking.find((c) => c.id === id)!;
+      return { pontos, buchholz, sonnebornBerger };
+    };
+
+    const suico = rankTournament(participantes, partidas);
+    const todosContraTodos = rankTournament(participantes, partidas, "TODOS_CONTRA_TODOS");
+
+    expect(resumo(suico, "P")).toEqual({ pontos: 1, buchholz: 5, sonnebornBerger: 2 });
+    expect(resumo(suico, "Q")).toEqual({ pontos: 1, buchholz: 4, sonnebornBerger: 3 });
+    expect(ids(suico).indexOf("P")).toBeLessThan(ids(suico).indexOf("Q"));
+    expect(ids(todosContraTodos).indexOf("Q")).toBeLessThan(ids(todosContraTodos).indexOf("P"));
+  });
 });
 
 describe("compareTournamentRanking", () => {
@@ -144,6 +170,23 @@ describe("compareTournamentRanking", () => {
       desempate(1, 2, 1, 1),
       desempate(1, 2, 1, 0),
     ]);
+  });
+
+  it("no todos contra todos, ordena por pontos, depois SB e por fim vitórias", () => {
+    const ordem = [
+      desempate(1, 3, 0, 1),
+      desempate(1, 0, 2, 0),
+      desempate(2, 0, 0, 0),
+      desempate(1, 9, 0, 0),
+    ].sort((a, b) => compareTournamentRanking(a, b, "TODOS_CONTRA_TODOS"));
+
+    expect(ordem).toEqual([
+      desempate(2, 0, 0, 0),
+      desempate(1, 0, 2, 0),
+      desempate(1, 3, 0, 1),
+      desempate(1, 9, 0, 0),
+    ]);
+    expect(compareTournamentRanking(desempate(1, 3, 1, 1), desempate(1, 0, 1, 1), "TODOS_CONTRA_TODOS")).toBe(0);
   });
 
   it("zero em empate total", () => {

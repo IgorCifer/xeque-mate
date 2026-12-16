@@ -77,14 +77,16 @@ export async function generateRodadaAction(torneioId: string): Promise<ActionSta
   const actor = await requireActor();
   const parsed = generateRodadaSchema.safeParse({ torneioId });
   if (!parsed.success) return primeiroErro(parsed.error);
-  let rodada: number;
+  let rodadas: number[];
   try {
-    rodada = await generateRodada(actor, parsed.data.torneioId);
+    rodadas = await generateRodada(actor, parsed.data.torneioId);
   } catch (error) {
     return toActionError(error);
   }
   revalidateTorneio(parsed.data.torneioId);
-  return { ok: true, message: `Rodada ${rodada} gerada` };
+  const message =
+    rodadas.length === 1 ? `Rodada ${rodadas[0]} gerada` : `Rodadas ${rodadas[0]} a ${rodadas.at(-1)} geradas`;
+  return { ok: true, message };
 }
 
 export async function deleteRodadasAction(torneioId: string): Promise<ActionState> {

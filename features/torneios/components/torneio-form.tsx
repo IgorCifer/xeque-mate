@@ -18,6 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import { showAchievement } from "@/components/achievement-toast";
 import { createTorneioAction, updateTorneioAction } from "../actions";
+import { FORMATOS, NOMES_DOS_FORMATOS } from "../domain/formatos";
 import { MODOS, imagemDoModo } from "../domain/modos";
 import type { ConquistasState, TorneioEdicaoDTO } from "../types";
 
@@ -43,6 +44,7 @@ export function TorneioForm({ torneio, minData }: TorneioFormProps) {
   const [nome, setNome] = useState(torneio?.nome ?? "");
   const [data, setData] = useState(torneio?.data ?? "");
   const [modo, setModo] = useState<string>(torneio?.modo ?? "");
+  const [formato, setFormato] = useState<string>("");
   const [descricao, setDescricao] = useState(torneio?.descricao ?? "");
   const [state, formAction, pending] = useActionState(
     async (prev: ConquistasState, formData: FormData) => {
@@ -76,7 +78,7 @@ export function TorneioForm({ torneio, minData }: TorneioFormProps) {
         <div>
           <h1 className="text-2xl font-semibold">{editando ? "Editar Torneio" : "Criar Novo Torneio"}</h1>
           <p className="text-sm text-white/80">
-            {editando ? "Atualize os dados do torneio." : "Defina nome, data e modo para começar."}
+            {editando ? "Atualize os dados do torneio." : "Defina nome, data, modo e formato para começar."}
           </p>
         </div>
       </div>
@@ -139,6 +141,30 @@ export function TorneioForm({ torneio, minData }: TorneioFormProps) {
             </Select>
             <ErroDoCampo id="modo-error" erros={erros?.modo} />
           </div>
+
+          {!editando && (
+            <div className="flex flex-col gap-1 sm:col-span-2">
+              <Label htmlFor="formato" className="text-white/80">Formato</Label>
+              <Select name="formato" value={formato} onValueChange={setFormato} required>
+                <SelectTrigger
+                  id="formato"
+                  aria-invalid={erros?.formato ? true : undefined}
+                  aria-describedby={erros?.formato ? "formato-error" : undefined}
+                  className={cn(campo, "w-full data-[size=default]:h-12")}
+                >
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent>
+                  {FORMATOS.map((f) => (
+                    <SelectItem key={f} value={f}>
+                      {NOMES_DOS_FORMATOS[f]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <ErroDoCampo id="formato-error" erros={erros?.formato} />
+            </div>
+          )}
 
           <div className="flex flex-col gap-1 sm:col-span-2">
             <Label htmlFor="descricao" className="text-white/80">Descrição (opcional)</Label>

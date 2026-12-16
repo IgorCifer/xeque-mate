@@ -326,7 +326,7 @@ describe("rodadas", () => {
   it("o bye vale uma vitória na classificação", async () => {
     const { criador, torneioId } = await seedTorneio(3);
 
-    expect(await gerarRodada(criador, torneioId)).toBe(1);
+    expect(await gerarRodada(criador, torneioId)).toEqual([1]);
 
     const [bye] = await prisma.partida.findMany({ where: { torneioId, blackId: null } });
     expect(bye.resultado).toBe("WHITE_WIN");
@@ -345,7 +345,7 @@ describe("rodadas", () => {
     expect(await prisma.partida.count({ where: { torneioId } })).toBe(2);
 
     await lancarResultado(criador, torneioId, segunda.id, "BLACK_WIN");
-    expect(await gerarRodada(criador, torneioId)).toBe(2);
+    expect(await gerarRodada(criador, torneioId)).toEqual([2]);
   });
 
   it("pareia a segunda rodada pela classificação: vencedores contra vencedores", async () => {
@@ -426,6 +426,75 @@ describe("rodadas", () => {
     await expect(deleteRodadas({ userId: criador.id }, torneioId)).rejects.toBeInstanceOf(ConflictError);
 
     expect(await prisma.partida.count({ where: { torneioId } })).toBe(1);
+  });
+});
+
+describe("todos contra todos", () => {
+  const confronto = (p: { whiteId: string; blackId: string | null }) => [p.whiteId, p.blackId].sort().join();
+
+  it("gera todas as rodadas de uma vez, com cada um enfrentando todos os outros uma vez", async () => {
+    const { criador, torneioId } = await seedTorneio(4, "TODOS_CONTRA_TODOS");
+
+    expect(await gerarRodada(criador, torneioId)).toEqual([1, 2, 3]);
+
+    const partidas = await prisma.partida.findMany({ where: { torneioId } });
+    expect(partidas).toHaveLength(6);
+    expect(new Set(partidas.map(confronto)).size).toBe(6);
+    expect(partidas.every((p) => p.blackId && p.resultado === null)).toBe(true);
+    for (const rodada of [1, 2, 3]) {
+      const jogadores = partidas.filter((p) => p.rodada === rodada).flatMap((p) => [p.whiteId, p.blackId]);
+      expect(new Set(jogadores).size).toBe(4);
+    }
+  });
+
+  it("com número ímpar, cada um folga uma rodada, e a folga vale uma vitória", async () => {
+    const { criador, torneioId } = await seedTorneio(5, "TODOS_CONTRA_TODOS");
+
+    expect(await gerarRodada(criador, torneioId)).toEqual([1, 2, 3, 4, 5]);
+
+    const partidas = await prisma.partida.findMany({ where: { torneioId } });
+    const byes = partidas.filter((p) => !p.blackId);
+    expect(byes.map((p) => p.rodada).sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(new Set(byes.map((p) => p.whiteId)).size).toBe(5);
+    expect(byes.every((p) => p.resultado === "WHITE_WIN")).toBe(true);
+    const confrontos = partidas.filter((p) => p.blackId).map(confronto);
+    expect(new Set(confrontos).size).toBe(10);
+  });
+
+  it("não gera mais rodadas depois de geradas, mas gera de novo depois de excluídas", async () => {
+    const { criador, torneioId } = await seedTorneio(3, "TODOS_CONTRA_TODOS");
+    await gerarRodada(criador, torneioId);
+
+    await expect(gerarRodada(criador, torneioId)).rejects.toThrow("Todas as rodadas do torneio já foram geradas");
+    expect(await prisma.partida.count({ where: { torneioId } })).toBe(6);
+
+    await deleteRodadas({ userId: criador.id }, torneioId);
+    expect(await gerarRodada(criador, torneioId)).toEqual([1, 2, 3]);
+  });
+
+  it("aceita resultados em qualquer ordem e vai até a finalização", async () => {
+    const { criador, convidados, torneioId } = await seedTorneio(3, "TODOS_CONTRA_TODOS");
+    await gerarRodada(criador, torneioId);
+    const partidas = await prisma.partida.findMany({
+      where: { torneioId, blackId: { not: null } },
+      orderBy: { rodada: "desc" },
+      include: { white: true, black: true },
+    });
+    for (const partida of partidas) {
+      const criadorDeBrancas = partida.white.userId === criador.id;
+      const criadorJoga = criadorDeBrancas || partida.black?.userId === criador.id;
+      const resultado = !criadorJoga ? "DRAW" : criadorDeBrancas ? "WHITE_WIN" : "BLACK_WIN";
+      await lancarResultado(criador, torneioId, partida.id, resultado);
+    }
+
+    await finalizar(criador, torneioId);
+
+    const { classificacao } = await getTorneio({ userId: criador.id }, torneioId);
+    const [primeiro, ...demais] = classificacao;
+    expect(primeiro).toMatchObject({ userId: criador.id, posicao: 1, pontos: 3 });
+    expect(demais.map((c) => [c.posicao, c.pontos])).toEqual([[2, 1.5], [2, 1.5]]);
+    expect(demais.map((c) => c.userId).sort()).toEqual(convidados.map((c) => c.id).sort());
+    expect(await prisma.pointsHistory.count({ where: { referenceId: torneioId } })).toBe(3);
   });
 });
 
@@ -641,7 +710,13 @@ describe("finalização", () => {
 });
 
 describe("lista e criação", () => {
-  const dados = { nome: "Torneio novo", data: new Date(2099, 2, 10), modo: "Rapid" as const, descricao: "Na sede" };
+  const dados = {
+    nome: "Torneio novo",
+    data: new Date(2099, 2, 10),
+    modo: "Rapid" as const,
+    formato: "TODOS_CONTRA_TODOS" as const,
+    descricao: "Na sede",
+  };
 
   it("cria o torneio com o criador inscrito e devolve as conquistas", async () => {
     const criador = await createUser("Criador");
@@ -650,7 +725,7 @@ describe("lista e criação", () => {
 
     const torneio = await prisma.torneio.findUniqueOrThrow({
       where: { id },
-      select: { nome: true, data: true, modo: true, descricao: true, criadorId: true, finalizado: true },
+      select: { nome: true, data: true, modo: true, formato: true, descricao: true, criadorId: true, finalizado: true },
     });
     expect(torneio).toEqual({ ...dados, criadorId: criador.id, finalizado: false });
     expect(await prisma.participante.findMany({ where: { torneioId: id }, select: { userId: true } })).toEqual([

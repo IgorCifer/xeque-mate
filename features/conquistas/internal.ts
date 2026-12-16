@@ -36,6 +36,7 @@ export async function calculateUserProgress(userId: string, db: Db = prisma): Pr
       id: true,
       torneio: {
         select: {
+          formato: true,
           participantes: { select: { id: true } },
           partidas: { select: { whiteId: true, blackId: true, resultado: true } },
         },
@@ -45,7 +46,7 @@ export async function calculateUserProgress(userId: string, db: Db = prisma): Pr
 
   const tournamentWins = participacoes.filter(
     (p) =>
-      rankTournament(p.torneio.participantes, p.torneio.partidas).find((c) => c.id === p.id)
+      rankTournament(p.torneio.participantes, p.torneio.partidas, p.torneio.formato).find((c) => c.id === p.id)
         ?.posicao === 1,
   ).length;
 

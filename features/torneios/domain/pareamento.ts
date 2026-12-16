@@ -80,3 +80,33 @@ export function parearProximaRodada(
   }
   return null;
 }
+
+export function gerarTodosContraTodos(
+  participantes: readonly string[],
+  aleatorio: () => number = Math.random,
+): PartidaGerada[] {
+  if (participantes.length < 2) return [];
+  const jogadores = embaralhar(participantes, aleatorio);
+  const impar = jogadores.length % 2 === 1;
+  const n = impar ? jogadores.length + 1 : jogadores.length;
+  const jogador = (numero: number) => jogadores[numero - 1];
+
+  const partidas: PartidaGerada[] = [];
+  for (let i = 1; i < n; i += 1) {
+    for (let j = i + 1; j < n; j += 1) {
+      const [brancas, pretas] = (i + j) % 2 === 1 ? [i, j] : [j, i];
+      partidas.push({ rodada: ((i + j - 2) % (n - 1)) + 1, whiteId: jogador(brancas), blackId: jogador(pretas) });
+    }
+    const rodada = ((2 * i - 2) % (n - 1)) + 1;
+    if (impar) {
+      partidas.push({ rodada, whiteId: jogador(i), blackId: null });
+    } else {
+      const [brancas, pretas] = i <= n / 2 ? [i, n] : [n, i];
+      partidas.push({ rodada, whiteId: jogador(brancas), blackId: jogador(pretas) });
+    }
+  }
+
+  return partidas.sort(
+    (a, b) => a.rodada - b.rodada || Number(a.blackId === null) - Number(b.blackId === null),
+  );
+}

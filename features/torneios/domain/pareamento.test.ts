@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { embaralhar, parearProximaRodada, type PartidaExistente, type PartidaGerada } from "./pareamento";
+import {
+  embaralhar,
+  gerarTodosContraTodos,
+  parearProximaRodada,
+  type PartidaExistente,
+  type PartidaGerada,
+} from "./pareamento";
 
 const semSorteio = () => 0.999999;
 
@@ -112,6 +118,66 @@ describe("parearProximaRodada", () => {
 
     const confrontos = existentes.map(confronto);
     expect(new Set(confrontos).size).toBe(confrontos.length);
+  });
+});
+
+describe("gerarTodosContraTodos", () => {
+  const nomes = (quantidade: number) => Array.from({ length: quantidade }, (_, i) => `J${i + 1}`);
+
+  it.each([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])("com %i jogadores, cada um enfrenta todos os outros uma vez", (quantidade) => {
+    const jogadores = nomes(quantidade);
+    const partidas = gerarTodosContraTodos(jogadores, () => 0.42);
+    const rodadas = quantidade % 2 === 0 ? quantidade - 1 : quantidade;
+
+    const confrontos = partidas.filter((p) => p.blackId).map(confronto);
+    expect(confrontos).toHaveLength((quantidade * (quantidade - 1)) / 2);
+    expect(new Set(confrontos).size).toBe(confrontos.length);
+    expect([...new Set(partidas.map((p) => p.rodada))]).toEqual(Array.from({ length: rodadas }, (_, i) => i + 1));
+    for (let rodada = 1; rodada <= rodadas; rodada += 1) {
+      const naRodada = partidas.filter((p) => p.rodada === rodada).flatMap((p) => [p.whiteId, p.blackId]);
+      expect(naRodada.filter(Boolean).sort()).toEqual([...jogadores].sort());
+    }
+  });
+
+  it("com número ímpar, cada um folga exatamente uma rodada, sempre no fim da rodada", () => {
+    const partidas = gerarTodosContraTodos(nomes(7), () => 0.42);
+
+    const byes = partidas.filter((p) => p.blackId === null);
+    expect(byes.map((p) => p.whiteId).sort()).toEqual(nomes(7).sort());
+    for (const bye of byes) {
+      expect(partidas.filter((p) => p.rodada === bye.rodada).at(-1)).toBe(bye);
+    }
+  });
+
+  it("equilibra as cores: diferença de no máximo uma e nunca três vezes seguidas a mesma", () => {
+    for (const quantidade of [4, 5, 8, 9, 12]) {
+      const partidas = gerarTodosContraTodos(nomes(quantidade), () => 0.42);
+      for (const jogador of nomes(quantidade)) {
+        const cores = partidas
+          .filter((p) => p.blackId && (p.whiteId === jogador || p.blackId === jogador))
+          .map((p) => (p.whiteId === jogador ? "B" : "P"))
+          .join("");
+        const brancas = cores.split("").filter((c) => c === "B").length;
+        expect(Math.abs(brancas * 2 - cores.length)).toBeLessThanOrEqual(1);
+        expect(cores).not.toMatch(/BBB|PPP/);
+      }
+    }
+  });
+
+  it("o sorteio muda os confrontos da primeira rodada", () => {
+    const primeiraRodada = (valor: number) =>
+      gerarTodosContraTodos(nomes(8), () => valor)
+        .filter((p) => p.rodada === 1)
+        .map(confronto)
+        .sort()
+        .join(" ");
+
+    expect(new Set([0.1, 0.4, 0.7, 0.95].map(primeiraRodada)).size).toBeGreaterThan(1);
+  });
+
+  it("sem pelo menos dois jogadores, não gera partidas", () => {
+    expect(gerarTodosContraTodos(["A"])).toEqual([]);
+    expect(gerarTodosContraTodos([])).toEqual([]);
   });
 });
 

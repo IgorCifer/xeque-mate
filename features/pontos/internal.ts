@@ -9,12 +9,17 @@ export async function awardTournamentPoints(
   tx?: Db,
 ): Promise<TournamentAward[]> {
   return withTransaction(tx, async (db) => {
+    const { formato } = await db.torneio.findUniqueOrThrow({
+      where: { id: torneioId },
+      select: { formato: true },
+    });
     const classificacao = rankTournament(
       await db.participante.findMany({ where: { torneioId } }),
       await db.partida.findMany({
         where: { torneioId },
         select: { whiteId: true, blackId: true, resultado: true },
       }),
+      formato,
     );
 
     const awards = classificacao.map((p) => ({

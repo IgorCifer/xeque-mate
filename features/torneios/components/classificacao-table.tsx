@@ -6,10 +6,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { Formato } from "../domain/formatos";
 import type { ClassificacaoDTO } from "../types";
 import { Jogador } from "./jogador";
 
-export function ClassificacaoTable({ classificacao }: { classificacao: ClassificacaoDTO[] }) {
+export function ClassificacaoTable({
+  classificacao,
+  formato,
+}: {
+  classificacao: ClassificacaoDTO[];
+  formato: Formato;
+}) {
+  const suico = formato === "SUICO";
   return (
     <Table className="text-white">
       <TableHeader>
@@ -21,7 +29,7 @@ export function ClassificacaoTable({ classificacao }: { classificacao: Classific
           <TableHead className="text-center text-white/80">Vitórias</TableHead>
           <TableHead className="text-center text-white/80">Derrotas</TableHead>
           <TableHead className="text-center text-white/80">Empates</TableHead>
-          <TableHead className="text-center text-white/80">Buchholz</TableHead>
+          {suico && <TableHead className="text-center text-white/80">Buchholz</TableHead>}
           <TableHead className="text-center text-white/80">SB</TableHead>
         </TableRow>
       </TableHeader>
@@ -37,7 +45,7 @@ export function ClassificacaoTable({ classificacao }: { classificacao: Classific
             <TableCell className="text-center">{p.vitorias}</TableCell>
             <TableCell className="text-center">{p.derrotas}</TableCell>
             <TableCell className="text-center">{p.empates}</TableCell>
-            <TableCell className="text-center">{p.buchholz}</TableCell>
+            {suico && <TableCell className="text-center">{p.buchholz}</TableCell>}
             <TableCell className="text-center">{p.sonnebornBerger}</TableCell>
           </TableRow>
         ))}
