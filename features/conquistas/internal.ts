@@ -58,6 +58,9 @@ export async function calculateUserProgress(userId: string, db: Db = prisma): Pr
 }
 
 async function unlockDueAchievements(userId: string, db: Db): Promise<UnlockedAchievement[]> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { anonimizadoEm: true } });
+  if (!user || user.anonimizadoEm) return [];
+
   const progress = await calculateUserProgress(userId, db);
   const owned = await db.userAchievement.findMany({
     where: { userId },

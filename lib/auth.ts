@@ -5,8 +5,6 @@ import { userNameSchema } from "@/features/conta/schemas";
 import { sendEmail } from "./email";
 import prisma from "./prisma";
 
-const PATHS_WITH_PASSWORD = ["/change-email", "/delete-user"];
-
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
 
@@ -59,7 +57,6 @@ export const auth = betterAuth({
   },
   user: {
     changeEmail: { enabled: true },
-    deleteUser: { enabled: true },
   },
   advanced: {
     disableOriginCheck: false,
@@ -77,7 +74,6 @@ export const auth = betterAuth({
       "/sign-up/email": { window: 60, max: 5 },
       "/change-password": { window: 60, max: 5 },
       "/change-email": { window: 60, max: 5 },
-      "/delete-user": { window: 60, max: 5 },
       "/request-password-reset": { window: 60, max: 3 },
     },
   },
@@ -104,7 +100,7 @@ export const auth = betterAuth({
         };
       }
 
-      if (!PATHS_WITH_PASSWORD.includes(ctx.path)) return;
+      if (ctx.path !== "/change-email") return;
 
       const password = ctx.body?.password;
       if (typeof password !== "string" || !password) {
@@ -124,11 +120,9 @@ export const auth = betterAuth({
         throw new APIError("BAD_REQUEST", { message: "Senha incorreta." });
       }
 
-      if (ctx.path === "/change-email") {
-        const newEmail = String(ctx.body?.newEmail ?? "").trim().toLowerCase();
-        if (newEmail && (await ctx.context.internalAdapter.findUserByEmail(newEmail))) {
-          throw new APIError("BAD_REQUEST", { message: "Este e-mail já está em uso." });
-        }
+      const newEmail = String(ctx.body?.newEmail ?? "").trim().toLowerCase();
+      if (newEmail && (await ctx.context.internalAdapter.findUserByEmail(newEmail))) {
+        throw new APIError("BAD_REQUEST", { message: "Este e-mail já está em uso." });
       }
     }),
   },

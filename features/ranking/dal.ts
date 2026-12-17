@@ -17,6 +17,7 @@ async function namesById(userIds: string[]) {
 
 async function allTimeRanking(): Promise<RankItemDTO[]> {
   const users = await prisma.user.findMany({
+    where: { anonimizadoEm: null },
     orderBy: [{ points: "desc" }, { id: "asc" }],
     take: RANKING_LIMIT,
     select: { name: true, points: true },

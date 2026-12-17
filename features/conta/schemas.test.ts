@@ -3,6 +3,8 @@ import { z } from "zod";
 import {
   changeEmailSchema,
   changePasswordSchema,
+  deleteAccountSchema,
+  exclusaoTokenSchema,
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
@@ -144,5 +146,25 @@ describe("resetPasswordSchema", () => {
       newPassword: ["A nova senha deve ter pelo menos 8 caracteres."],
       confirmPassword: ["As senhas não coincidem."],
     });
+  });
+});
+
+describe("deleteAccountSchema", () => {
+  it("aceita qualquer senha preenchida e recusa vazia ou ausente", () => {
+    expect(deleteAccountSchema.safeParse({ password: "x" }).success).toBe(true);
+    expect(fieldErrors(deleteAccountSchema, { password: "" })).toEqual({
+      password: ["Digite sua senha."],
+    });
+    expect(deleteAccountSchema.safeParse({ password: null }).success).toBe(false);
+  });
+});
+
+describe("exclusaoTokenSchema", () => {
+  it("recusa token vazio, ausente, repetido na URL ou longo demais", () => {
+    expect(exclusaoTokenSchema.safeParse("abc").success).toBe(true);
+    expect(exclusaoTokenSchema.safeParse("").success).toBe(false);
+    expect(exclusaoTokenSchema.safeParse(undefined).success).toBe(false);
+    expect(exclusaoTokenSchema.safeParse(["a", "b"]).success).toBe(false);
+    expect(exclusaoTokenSchema.safeParse("a".repeat(201)).success).toBe(false);
   });
 });
