@@ -45,6 +45,12 @@ export const changeEmailSchema = z
     path: ["confirmEmail"],
   });
 
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, "Digite sua senha."),
+});
+
+export const exclusaoTokenSchema = z.string().min(1).max(200);
+
 export const forgotPasswordSchema = z.object({
   email: z.email("Digite um e-mail válido."),
 });

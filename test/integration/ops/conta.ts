@@ -1,6 +1,6 @@
-import { APIError } from "better-auth/api";
 import { GET as authGet, POST as authPost } from "@/app/api/auth/[...all]/route";
-import { auth } from "@/lib/auth";
+import { DomainError } from "@/lib/errors";
+import { confirmAccountDeletion, deleteAccount, requestAccountDeletion } from "@/features/conta/dal";
 import type { TestUser } from "../users";
 
 type AuthRouteOptions = {
@@ -68,25 +68,26 @@ export function extrairUrlDoTexto(text: string): string {
   return match[0];
 }
 
-export async function excluirConta(user: TestUser, password?: string) {
+async function resultado(operacao: () => Promise<void>) {
   try {
-    await auth.api.deleteUser({
-      body: password === undefined ? {} : { password },
-      headers: new Headers({ cookie: user.cookie }),
-    });
+    await operacao();
     return { ok: true as const };
   } catch (error) {
-    if (error instanceof APIError) return { ok: false as const, message: error.message };
+    if (error instanceof DomainError) return { ok: false as const, error };
     throw error;
   }
 }
 
-export function excluirContaHttp(user: TestUser, password?: string, ip?: string) {
-  return callAuthPost("/delete-user", {
-    user,
-    body: password === undefined ? {} : { password },
-    ip,
-  });
+export function excluirConta(user: TestUser, password = "") {
+  return resultado(() => deleteAccount({ userId: user.id }, password));
+}
+
+export function pedirLinkDeExclusao(user: TestUser) {
+  return resultado(() => requestAccountDeletion({ userId: user.id }));
+}
+
+export function confirmarExclusao(user: TestUser, token: string) {
+  return resultado(() => confirmAccountDeletion({ userId: user.id }, token));
 }
 
 export function alterarEmail(user: TestUser, newEmail: string, password?: string, ip?: string) {

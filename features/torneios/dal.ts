@@ -1,5 +1,5 @@
 import "server-only";
-import prisma, { type Db } from "@/lib/prisma";
+import prisma from "@/lib/prisma";
 import { ConflictError, ForbiddenError, NotFoundError, RuleViolationError } from "@/lib/errors";
 import type { Actor } from "@/lib/session";
 import { recordTournamentFinished, recordTournamentJoined } from "@/features/conquistas/internal";
@@ -12,6 +12,7 @@ import { gerarPrimeiraFase, gerarProximaFase, vencedorDaPartida } from "./domain
 import type { Formato } from "./domain/formatos";
 import { LIMITE_TORNEIOS_CRIADOS, LIMITE_TORNEIOS_PARTICIPANDO } from "./domain/limites";
 import { normalizarModo } from "./domain/modos";
+import { travarTorneio } from "./internal";
 import { gerarTodosContraTodos, parearProximaRodada, type PartidaGerada } from "./domain/pareamento";
 import type { NovoTorneioInput, TorneioInput } from "./schemas";
 import type {
@@ -188,10 +189,6 @@ export async function updateTorneio(
     where: { id: torneioId },
     data: { nome: input.nome, data: input.data, modo: input.modo, descricao: input.descricao },
   });
-}
-
-async function travarTorneio(tx: Db, torneioId: string) {
-  await tx.$queryRaw`SELECT 1 FROM "torneio" WHERE "id" = ${torneioId} FOR UPDATE`;
 }
 
 function proximasPartidas(torneio: {

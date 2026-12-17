@@ -10,14 +10,11 @@ import {
   cadastrarUsuario,
   chamarAuthGet,
   entrarComEmail,
-  excluirConta,
-  excluirContaHttp,
   extrairUrlDoTexto,
   iniciarLoginGoogle,
   redefinirSenha,
   solicitarResetSenha,
 } from "./ops/conta";
-import { seedTorneio } from "./ops/torneios";
 
 function capturarEmails() {
   const enviados: EmailMessage[] = [];
@@ -29,26 +26,6 @@ function capturarEmails() {
 
 afterEach(() => {
   vi.restoreAllMocks();
-});
-
-describe("exclusão de conta", () => {
-  it("exige a senha correta", async () => {
-    const jogador = await createUser();
-
-    expect((await excluirConta(jogador)).ok).toBe(false);
-    expect((await excluirConta(jogador, "senha-errada")).ok).toBe(false);
-
-    expect(await prisma.user.count({ where: { id: jogador.id } })).toBe(1);
-  });
-
-  it("com a senha, apaga a conta e o que ela criou", async () => {
-    const { criador, torneioId } = await seedTorneio(2);
-
-    expect((await excluirConta(criador, criador.password)).ok).toBe(true);
-
-    expect(await prisma.user.count({ where: { id: criador.id } })).toBe(0);
-    expect(await prisma.torneio.count({ where: { id: torneioId } })).toBe(0);
-  });
 });
 
 describe("verificação de e-mail", () => {
@@ -264,20 +241,6 @@ describe("rate limit", () => {
       where: { key: `${ip}|/sign-in/email` },
     });
     expect(registro?.count).toBe(5);
-  });
-
-  it("bloqueia /delete-user com 429 após exceder o limite", async () => {
-    const jogador = await createUser();
-    const ip = "203.0.113.11";
-
-    for (let i = 0; i < 5; i += 1) {
-      const res = await excluirContaHttp(jogador, "senha-errada", ip);
-      expect(res.status).toBe(400);
-    }
-
-    const bloqueada = await excluirContaHttp(jogador, jogador.password, ip);
-    expect(bloqueada.status).toBe(429);
-    expect(await prisma.user.count({ where: { id: jogador.id } })).toBe(1);
   });
 
   it("isola o limite entre IPs diferentes", async () => {

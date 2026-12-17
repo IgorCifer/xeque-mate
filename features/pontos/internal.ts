@@ -22,11 +22,19 @@ export async function awardTournamentPoints(
       formato,
     );
 
-    const awards = classificacao.map((p) => ({
-      userId: p.userId,
-      position: p.posicao,
-      ...tournamentPrize(p.posicao),
-    }));
+    const anonimizados = await db.user.findMany({
+      where: { id: { in: classificacao.map((p) => p.userId) }, anonimizadoEm: { not: null } },
+      select: { id: true },
+    });
+    const semPremio = new Set(anonimizados.map((user) => user.id));
+
+    const awards = classificacao
+      .filter((p) => !semPremio.has(p.userId))
+      .map((p) => ({
+        userId: p.userId,
+        position: p.posicao,
+        ...tournamentPrize(p.posicao),
+      }));
 
     for (const { userId, points, reason } of awards) {
       await db.user.update({
